@@ -29,11 +29,13 @@ function atmosphere(ctx: Context, w: number, h: number, sun: Sun) {
       const d = altitudeSin(lat, lon, sun) - horizon
       const daylight = Math.min(1, Math.max(0, 0.5 + d * 3))
       const glow = Math.exp(-Math.abs(d) * 10)
-      const dawn = Math.sin(lon - sun.longitude) < 0
+      // Smooth dawn/dusk blend: a hard side flip seams vertically near the
+      // poles, where the glow term stays large across many longitudes.
+      const dawnMix = 0.5 * (1 - Math.sin(lon - sun.longitude))
       const i = (y * layer.width + x) * 4
-      pixels.data[i] = 5 + daylight * 8 + glow * (dawn ? 87 : 13)
-      pixels.data[i + 1] = 14 + daylight * 25 + glow * (dawn ? 54 : 30)
-      pixels.data[i + 2] = 29 + daylight * 31 + glow * (dawn ? 17 : 48)
+      pixels.data[i] = 5 + daylight * 8 + glow * (13 + dawnMix * 74)
+      pixels.data[i + 1] = 14 + daylight * 25 + glow * (30 + dawnMix * 24)
+      pixels.data[i + 2] = 29 + daylight * 31 + glow * (48 - dawnMix * 31)
       pixels.data[i + 3] = 255
     }
   }
