@@ -1,0 +1,60 @@
+<script setup lang="ts">
+import { computed, ref, shallowRef } from 'vue'
+import { cities, type City } from '../data/cities'
+import { clock, dateAt, localDay } from '../lib/local'
+import type { SolarEvent } from '../lib/solar'
+
+const props = defineProps<{ initial?: City; now: number; events: SolarEvent[] }>()
+const city = shallowRef(props.initial)
+const search = ref('')
+const results = computed(() => {
+  const key = search.value.trim().toLowerCase().replaceAll(' ', '_')
+  return cities.filter(c => [c.name, c.country, c.zone.toLowerCase()].some(s => s.includes(key)))
+})
+const date = computed(() => city.value ? dateAt(props.now, city.value.zone) : '')
+const info = computed(() => city.value && localDay(city.value, date.value, props.events))
+</script>
+
+<template>
+  <template v-if="city && info">
+    <p>{{ city.country }} · {{ city.zone }}</p>
+    <h2>{{ city.name }}</h2>
+    <p>{{ date }}　当地时间 {{ clock(now, city.zone) }}</p>
+    <dl>
+      <div><dt>今日日出</dt><dd>{{ info.rise }}</dd></div>
+      <div><dt>今日日落</dt><dd>{{ info.set }}</dd></div>
+      <div><dt>今日昼长</dt><dd>{{ info.duration }}</dd></div>
+    </dl>
+    <p v-if="info.polar">今天是{{ info.polar }}，没有日出或日落。</p>
+    <p v-else>按当地自然日估算，— 表示当天无此事件。</p>
+    <button class="outline wide" @click="city = undefined">查看其他城市</button>
+  </template>
+  <template v-else>
+    <h2>查找城市</h2>
+    <input autofocus type="search" v-model="search" placeholder="输入城市、国家或时区" aria-label="搜索城市"
+      @keyup.enter="results.length && (city = results[0])" />
+    <div class="cities">
+      <button v-for="item in results" :key="item.name" @click="city = item">
+        {{ item.name }} <small>{{ item.country }}</small>
+        <span>{{ clock(now, item.zone) }}　›</span>
+      </button>
+      <p v-if="!results.length">未找到城市，请试试其他关键词。</p>
+    </div>
+  </template>
+</template>
+
+<style scoped>
+dl { margin: 22px 0; border-top: 1px solid var(--line) }
+dl div, .cities button {
+  display: flex; align-items: center; width: 100%; padding: 15px 0;
+  border-bottom: 1px solid var(--line); font-size: 15px;
+}
+dd { color: var(--gold); margin-left: auto; font-size: 20px }
+input {
+  margin: 10px 0; width: 100%; border: 1px solid var(--line); padding: 14px;
+  border-radius: 12px; background: #071322; font: inherit; color: white;
+}
+.cities { max-height: 52dvh; overflow-y: auto }
+small { margin-left: 10px; color: var(--muted) }
+.cities span { margin-left: auto; color: var(--muted); padding-right: 8px }
+</style>
