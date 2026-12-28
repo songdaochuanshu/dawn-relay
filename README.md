@@ -5,10 +5,10 @@
 Vue 3 + TypeScript + Vite 实现的中文静态应用。计算和绘图都在浏览器中完成，无后端、注册、追踪或运行时外部 API。
 
 - **看接力**　从 115 座内置城市中，选出日出时刻与现在相差最小的一站，可能刚刚日出，也可能仍在等待。下一站是其他城市中最早即将日出的一座。倒计时和晨昏线每秒更新，夜间城市灯火是装饰性的示意。
-- **查城市**　点地图上的城市、顶部站名或按 `/` 搜索城市、国家和时区。详情展示当地今天的日出、日落和昼长。可单指拖动、双指捏合、双击放大或使用滚轮。点眼睛收起信息，点日出图标回到日出城市。
+- **查城市**　点地图上的城市、顶部站名或按 `/` 搜索城市、国家和时区。详情展示当地今天的日出、日落和昼长。可单指拖动、双指捏合、双击放大或使用滚轮。放大后再次双击可还原上次视角，其他缩放或平移会重置该记录。点眼睛收起信息与工具栏，点日出图标回到日出城市。
 - **追日出**　镜头每 8 秒沿日出线巡航，轮播与现在相差不超过 30 分钟的日出，范围内没有城市时跟随最近一站。手动拖动或缩放会停止巡航。开启系统的减少动态效果偏好可关闭飞行、惯性和装饰动画。
-- **预览**　底部时间轴覆盖当前 UTC 日。拖动后停留在预览，点击“回到实时”恢复。巡航和定位成功时自动恢复实时。
-- **我的位置**　点击准星后才请求浏览器定位（需 HTTPS 或本地开发环境）。坐标仅保留在当前页面内存中，不上传。按设备时区显示日照，时区设置与所在地不一致时当地时间可能有偏差。拒绝授权可继续搜索城市。
+- **预览**　底部时间轴覆盖当前 UTC 日。拖动期间预览该时刻的晨昏线、城市和倒计时，松手自动回到实时。
+- **我的位置**　点击准星后才请求浏览器定位（需 HTTPS 或本地开发环境）。坐标仅保留在当前页面内存中，不上传。通过本地打包的 [tz-lookup](https://www.npmjs.com/package/@photostructure/tz-lookup) 按坐标匹配时区。边界附近可能有偏差，无法匹配或浏览器不支持时会标明使用设备时区。拒绝授权可继续搜索城市。
 - **分享**　点击分享，用 Canvas 在本机生成当前接力首站和晨昏线地图的 PNG，可下载或长按保存。
 
 ## 本地运行
@@ -39,9 +39,9 @@ npm run dev
 
 Dawn Relay follows sunrise across a dotted world map. Gold marks sunrise, blue marks sunset, and the darker hemisphere is in night. This Chinese-language Vue 3, TypeScript and Vite app is entirely static. It needs no server-side logic, accounts, tracking or external API calls.
 
-The current stop is the closest sunrise in absolute time among 115 cities, just past or still ahead. The next stop is the earliest future sunrise in a different city. The countdown and terminator update every second. Night lights are illustrative. Select a city or press `/` to search. Pan and zoom the map, or follow sunrises within 30 minutes of now on an eight-second rotation. If that window is empty, the map follows the nearest sunrise. Pan or zoom to stop cruising. Pinch, double-tap or use the wheel to zoom. The eye hides the headline. Reduced motion disables flights, inertia and decorative effects. Scrubbing the UTC day timeline holds a preview until you return to live time. Share creates a local PNG of the headline city and map.
+The current stop is the closest sunrise in absolute time among 115 cities, just past or still ahead. The next stop is the earliest future sunrise in a different city. The countdown and terminator update every second. Night lights are illustrative. Select a city or press `/` to search. Pan and zoom the map, or follow sunrises within 30 minutes of now on an eight-second rotation. If that window is empty, the map follows the nearest sunrise. Pan or zoom to stop cruising. Pinch, double-tap or use the wheel to zoom. Double-tap again to restore the previous view. The eye hides the headline and folds the toolbar. Reduced motion disables flights, inertia and decorative effects. Scrub the UTC day timeline to preview and release it to return to live time. Share creates a local PNG of the headline city and map.
 
-The crosshair requests browser geolocation only on demand, over HTTPS or localhost. Coordinates stay in page memory. Local daylight uses the device time zone, which can differ from the location. City search works without location permission.
+The crosshair requests browser geolocation only on demand, over HTTPS or localhost. Coordinates stay in page memory. A bundled time zone index matches coordinates locally. Results near borders can vary. A labeled device time zone fallback is used when lookup or browser support is unavailable. City search works without location permission.
 
 ### Run locally
 

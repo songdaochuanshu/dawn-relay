@@ -37,23 +37,24 @@ const details = computed(() => user.value
 
 function seek(time?: number) {
   cruising.value = false
+  if (time === undefined) tick()
   preview.value = time
-  if (time === undefined) nextTick(() => map.value?.reset())
 }
 
-function fly(city: City) {
+async function fly(city: City) {
   cruising.value = false
   selected.value = city
-  map.value?.fly(city)
+  await nextTick()
+  if (modal.value?.open && selected.value === city) map.value?.fly(city)
 }
 
 async function openCity(city?: City) {
   notice.value = ''
-  if (city) fly(city)
-  else selected.value = undefined
+  selected.value = city
   panel.value = 'city'
   await nextTick()
   modal.value!.showModal()
+  if (city) await fly(city)
 }
 
 async function myLocation() {
@@ -63,11 +64,12 @@ async function myLocation() {
   try {
     const city = await locate()
     if (panel.value) return
+    tick()
     user.value = city
     preview.value = undefined
     await openCity(city)
   } catch (error) {
-    notice.value = error instanceof Error ? error.message : '无法定位，请检查权限或使用城市搜索。'
+    notice.value = error instanceof Error && !(error instanceof DOMException) ? error.message : '无法定位，请检查权限或使用城市搜索。'
   } finally {
     locating.value = false
   }
@@ -86,6 +88,8 @@ function shortcut(event: KeyboardEvent) {
     openCity()
   }
 }
+
+watch([panel, collapsed, notice, locating], () => map.value?.refresh(), { flush: 'post' })
 
 watch(cruising, (enabled, _, cleanup) => {
   turn.value = 0
@@ -116,7 +120,7 @@ onBeforeUnmount(() => {
       :focus="focus.city" :cruising="cruising" :turn="turn" :user="user" :preview="preview !== undefined"
       @select="openCity" @manual="cruising = false" />
     <div class="shade" :class="{ subtle: collapsed || panel }"/>
-    <header>
+    <header data-map-obstacle>
       <h1>
         <svg class="logo" viewBox="0 0 44 38" aria-hidden="true">
           <path d="M2 26h40M8 31h28m-22 5h16M22 2v5M7 8l4 4m26-4-4 4M2 18l4 1m36-1-4 1"/>
@@ -144,7 +148,7 @@ onBeforeUnmount(() => {
       <RelayHeader v-if="!collapsed && !panel" :now="now" :current="stops.current" :next="stops.next"
         :preview="preview !== undefined" @select="openCity" />
     </Transition>
-    <nav aria-label="地图控制">
+    <nav v-show="!panel" aria-label="地图控制" data-map-obstacle :class="{ folded: collapsed }">
       <button :aria-label="collapsed ? '展开信息' : '收起信息'" :title="collapsed ? '展开信息' : '收起信息'"
         :aria-expanded="!collapsed" @click="collapsed = !collapsed">
         <svg viewBox="0 0 24 24">
@@ -165,15 +169,15 @@ onBeforeUnmount(() => {
         <svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg>
       </button>
     </nav>
-    <div v-if="locating || notice" class="notice" role="status">
+    <div v-if="locating || notice" class="notice" data-map-obstacle role="status">
       {{ locating ? '正在获取你的位置…' : notice }}
       <button v-if="notice" @click="openCity()">搜索</button>
       <button v-if="notice" aria-label="关闭提示" @click="notice = ''">×</button>
     </div>
     <TimeRail :now="now" :preview="preview !== undefined" @seek="seek" />
   </main>
-  <dialog ref="modal" :aria-label="panel === 'city' ? '城市日照' : '分享日出'"
-    @close="panel = undefined; image = ''; map?.release()" @click.self="modal?.close()">
+  <dialog data-map-obstacle ref="modal" :aria-label="panel === 'city' ? '城市日照' : '分享日出'"
+    @close="panel = undefined; selected = undefined; image = ''; map?.release()" @click.self="modal?.close()">
     <article>
       <button class="close" aria-label="关闭" @click="modal?.close()">×</button>
       <CityPanel v-if="panel === 'city'" :initial="selected" :now="now" :events="details"

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { cities, type City } from '../data/cities'
 import { clock, dateAt, localDay } from '../lib/local'
 import type { SolarEvent } from '../lib/solar'
@@ -7,7 +7,10 @@ import type { SolarEvent } from '../lib/solar'
 const props = defineProps<{ initial?: City; preview: boolean; now: number; events: SolarEvent[] }>()
 const city = shallowRef(props.initial)
 const emit = defineEmits<{ select: [City] }>()
-watch(city, value => { if (value) emit('select', value) })
+function choose(item: City) {
+  city.value = item
+  emit('select', item)
+}
 const search = ref('')
 const results = computed(() => {
   const key = search.value.trim().toLowerCase().replaceAll(' ', '_')
@@ -29,15 +32,15 @@ const info = computed(() => city.value && localDay(city.value, date.value, props
     </dl>
     <p v-if="info.polar">当天是{{ info.polar }}，没有日出或日落。</p>
     <p v-else>按当地自然日估算，— 表示当天无此事件。</p>
-    <p v-if="city.name === '我的位置'">按设备时区显示。位置仅在本页用于计算和标记。</p>
+    <p v-if="city.name === '我的位置'">按上方时区计算。位置仅在本页用于计算和标记。</p>
     <button class="outline wide" @click="city = undefined">查看其他城市</button>
   </template>
   <template v-else>
     <h2>查找城市</h2>
     <input autofocus type="search" v-model="search" placeholder="输入城市、国家或时区" aria-label="搜索城市"
-      @keyup.enter="results.length && (city = results[0])" />
+      @keydown.enter.prevent="!$event.isComposing && results.length && choose(results[0])" />
     <div class="cities">
-      <button v-for="item in results" :key="item.name" @click="city = item">
+      <button v-for="item in results" :key="item.name" @click="choose(item)">
         {{ item.name }} <small>{{ item.country }}</small>
         <span>{{ clock(now, item.zone) }}　›</span>
       </button>

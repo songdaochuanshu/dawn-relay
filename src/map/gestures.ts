@@ -4,7 +4,6 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
   const active = new Map<number, Point>()
   const controller = new AbortController()
   const { signal } = controller
-  let lastMove = 0
   let tap: Point | undefined
   let previous: Point | undefined
   let timeout: number | undefined
@@ -20,17 +19,44 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
       : { ...a, span: 1 }
   }
 
+  // Sample both pointers together. Individual pointer events arrive alternately,
+  // so estimating velocity per event would turn a symmetric pinch into a fling.
+  let base: ReturnType<typeof gesture>
+  let lastMove = 0
+  let pending = 0
+  let pinchEnded = false
+  function flush() {
+    if (!pending) return
+    cancelAnimationFrame(pending)
+    pending = 0
+    // Keep pinch inertia only if both fingers lift together. A continuing
+    // one-finger drag should start with its own pan velocity.
+    if (pinchEnded) {
+      camera.stop()
+      pinchEnded = false
+    }
+    const after = gesture()
+    const now = performance.now()
+    camera.move(base, after.x - base.x, after.y - base.y, after.span / base.span, now - lastMove)
+    base = after
+    lastMove = now
+  }
+  function cancelTap() {
+    clearTimeout(timeout)
+    previous = undefined
+  }
+
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 || active.size >= 2) return
     canvas.setPointerCapture(e.pointerId)
+    flush()
     camera.stop()
+    pinchEnded = false
     active.set(e.pointerId, point(e))
     tap = active.size === 1 ? point(e) : undefined
-    if (!tap) {
-      clearTimeout(timeout)
-      previous = undefined
-    }
-    lastMove = e.timeStamp
+    if (!tap) cancelTap()
+    base = gesture()
+    lastMove = performance.now()
   }, { signal })
 
   canvas.addEventListener('pointermove', e => {
@@ -38,28 +64,28 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
     const p = point(e)
     if (tap && distance(tap, p) < 5) return
     tap = undefined
-    if (previous) {
-      clearTimeout(timeout)
-      previous = undefined
-    }
+    cancelTap()
     interrupt()
-    const before = gesture()
     active.set(e.pointerId, p)
-    const after = gesture()
-    camera.move(before, after.x - before.x, after.y - before.y, after.span / before.span, e.timeStamp - lastMove)
-    lastMove = e.timeStamp
+    if (!pending) pending = requestAnimationFrame(flush)
   }, { signal })
 
   function release(e: PointerEvent) {
-    if (!active.delete(e.pointerId)) return
-    if (e.type !== 'pointerup' || e.timeStamp - lastMove > 90) camera.stop()
+    if (!active.has(e.pointerId)) return
+    flush()
+    active.delete(e.pointerId)
+    if (active.size) {
+      base = gesture()
+      pinchEnded = true
+    }
+    if (e.type !== 'pointerup' || performance.now() - lastMove > 85) camera.stop()
     if (tap && e.type === 'pointerup') {
       const p = tap
       clearTimeout(timeout)
       if (previous && distance(previous, p) < 36) {
         previous = undefined
         interrupt()
-        camera.zoom(2, p)
+        camera.doubleTap(p)
       } else {
         previous = p
         timeout = window.setTimeout(() => { previous = undefined; pick(p) }, 280)
@@ -72,12 +98,13 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
   canvas.addEventListener('lostpointercapture', release, { signal })
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
+    cancelTap()
     interrupt()
     camera.zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(.38, Math.abs(e.deltaY) * .004)), point(e))
   }, { passive: false, signal })
 
   return {
     held: () => active.size > 0,
-    dispose() { controller.abort(); clearTimeout(timeout) },
+    dispose() { controller.abort(); cancelTap(); cancelAnimationFrame(pending) },
   }
 }

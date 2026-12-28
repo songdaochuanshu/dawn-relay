@@ -20,7 +20,7 @@ button, a {
 button:active { transform: scale(.96) }
 button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
 button svg, h1 svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round }
-@keyframes enter { from { opacity: 0; transform: translateY(16px) } to { opacity: 1; transform: translateY(0) } }
+@keyframes enter { from { opacity: .88; transform: translateY(4px) } to { opacity: 1; transform: translateY(0) } }
 .fade-leave-active { transition: opacity .28s }
 .fade-leave-to { opacity: 0 }
 main { position: relative; height: 100vh; height: 100dvh; overflow: hidden; isolation: isolate }
@@ -32,7 +32,7 @@ main { position: relative; height: 100vh; height: 100dvh; overflow: hidden; isol
 header, h1, .primary, .outline, .action, nav button { display: flex; align-items: center; gap: 7px }
 header {
   position: absolute; top: max(env(safe-area-inset-top), 16px); left: var(--side); right: var(--side);
-  animation: enter .75s both; gap: 2px;
+  animation: enter .22s both; gap: 2px;
 }
 h1 { margin-right: auto; font-size: clamp(15px, 4.7vw, 22px); letter-spacing: .06em; font-weight: 600; white-space: nowrap }
 .logo { color: var(--gold); width: 30px; height: 30px; stroke-width: 2.4 }
@@ -54,12 +54,15 @@ header .primary { margin-left: 6px }
 }
 nav {
   position: absolute; right: var(--side); top: 50%; margin-top: -117px;
-  display: grid; gap: 8px; animation: enter .8s .25s both;
+  display: grid; gap: 8px; animation: enter .22s both;
 }
 nav button {
   width: 40px; height: 40px; border-radius: 50%; justify-content: center;
-  color: #e8f3fc; background: #071729bf; border: 1px solid #b7d8f23d;
+  color: #e8f3fc; background: #07172980; border: 1px solid #b7d8f23d;
 }
+nav.folded { margin-top: -20px; grid-template-columns: 1fr }
+nav.folded button:first-child { grid-column: 1 }
+nav.folded button:not(:first-child) { display: none }
 nav button[aria-busy=true] { color: #8deaff; animation: locating 1s ease-in-out infinite alternate }
 @keyframes locating { to { opacity: .4 } }
 .notice {
@@ -114,7 +117,7 @@ img { display: block; width: 100%; border-radius: 12px; margin: 20px auto 10px }
 @media (max-height: 680px) {
   nav { gap: 4px; margin-top: -94px; right: 12px }
   nav button { width: 34px; height: 34px }
-  .story { top: 65px }
+  .story { top: max(60px, calc(env(safe-area-inset-top) + 48px)) }
   header { top: max(9px, env(safe-area-inset-top)) }
 }
 @media (max-height: 500px) {
@@ -124,6 +127,10 @@ img { display: block; width: 100%; border-radius: 12px; margin: 20px auto 10px }
   h1 small, .action span { display: none }
   nav { grid-template-columns: repeat(2, 1fr); margin-top: -62px }
   nav button:first-child { grid-column: 2 }
+}
+@media (max-width: 779px) and (max-aspect-ratio: 13/10) {
+  .story { bottom: calc(91px + max(18px, env(safe-area-inset-bottom))) }
+  nav:not(.folded) { top: 49%; right: 10px }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
