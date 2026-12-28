@@ -4,6 +4,7 @@ import { atmosphere, eachArcPoint } from '../lib/map'
 import { altitudeSin, horizon, rad, type Sun } from '../lib/solar'
 import { Camera, clamp, wrap, type Point } from './camera'
 import { obstacles } from './layout'
+import { routeObstacles, type RelayCurve } from './relay'
 
 type Context = CanvasRenderingContext2D
 export interface Markers {
@@ -63,7 +64,7 @@ function terrain(ctx: Context, camera: Camera, sun: Sun) {
   const { width, height, pose: { lat, lon, scale } } = camera
   const step = scale * 1.2
   const radius = clamp(step * .312, .53, 4.4)
-  const colors = ['#213e60', '#365678', '#547fa1', '#759eb6', '#db9750', '#ffda85']
+  const colors = ['#393452', '#68618e', '#98a4cf', '#94b4c6', '#ff9870', '#ffe3a1']
   const layers = colors.map(() => new Path2D())
   const sd = Math.sin(sun.declination)
   const cd = Math.cos(sun.declination)
@@ -95,7 +96,7 @@ function terrain(ctx: Context, camera: Camera, sun: Sun) {
 
 type Box = { x: number; y: number; w: number; h: number }
 function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasElement, sun: Sun,
-  previous: Map<City, number>) {
+  previous: Map<City, number>, curve: RelayCurve) {
   const { focus, current, next, user, selected } = markers
   const { width, height, pose: { scale } } = cam
   const occupied = obstacles()
@@ -119,11 +120,12 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
       ctx.restore()
     }
     const special = city === selected || city === current || city === next || city === focus || city === user
-    const radius = special ? 12 : 4
+    const radius = special ? 15 : 4
     occupied.push({ x: x - radius, y: y - radius, w: radius * 2, h: radius * 2 })
-    disc(ctx, x, y, 3.6, '#021024cc')
+    disc(ctx, x, y, 3.6, '#170f24dc')
     disc(ctx, x, y, 2.15, night ? '#ffe3a7' : '#e1f5ff')
   }
+  occupied.push(...routeObstacles(curve, width, height))
   let remaining = clamp(Math.round(width * height * scale / 530000), 1, 80)
   for (const [city, { x, y }] of visible) {
     if (x < 0 || x > width || y < 0 || y > height) continue
@@ -134,10 +136,10 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
     const w = ctx.measureText(city.name).width + 14
     const h = size + 12
     const candidates = [
-      { x: x + 14, y: y - h / 2 }, { x: x - w - 14, y: y - h / 2 },
+      { x: x + 17, y: y - h / 2 }, { x: x - w - 17, y: y - h / 2 },
       { x: x - w / 2, y: y - h - 17 }, { x: x - w / 2, y: y + 17 },
-      { x: x - w - 10, y: y - h - 14 }, { x: x + 10, y: y - h - 14 },
-      { x: x - w - 10, y: y + 14 }, { x: x + 10, y: y + 14 },
+      { x: x - w - 10, y: y - h - 16 }, { x: x + 10, y: y - h - 16 },
+      { x: x - w - 10, y: y + 16 }, { x: x + 10, y: y + 16 },
     ]
     // Keep the previous side during a flight as long as it still clears all obstacles.
     const fits = (p: Point) => p.x > 4 && p.x + w < width - 5 && p.y > 5 && p.y + h < height - 5
@@ -154,9 +156,9 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
     ctx.textBaseline = 'middle'
     ctx.lineJoin = 'round'
     ctx.lineWidth = 4
-    ctx.strokeStyle = '#061326db'
+    ctx.strokeStyle = '#140f23ed'
     ctx.strokeText(city.name, left, base)
-    ctx.fillStyle = city === user || city === selected ? '#8feaff' : key ? '#ffe2aa' : '#b1cada'
+    ctx.fillStyle = city === user || city === selected ? '#8feaff' : key ? '#fff2c4' : '#d8d9e7'
     ctx.fillText(city.name, left, base)
     if (!key) remaining--
   }
@@ -171,7 +173,7 @@ export function createScene(ctx: Context, cam: Camera) {
   let declination = Infinity
   let hits: ReturnType<typeof labels> | undefined
   return {
-    paint(sun: Sun, markers: Markers) {
+    paint(sun: Sun, markers: Markers, curve: RelayCurve) {
       const { width, height, pose: { scale, lat, lon } } = cam
       if (Math.abs(sun.declination - declination) > .0001) {
         atmosphere(light.getContext('2d')!, 540, 270, { ...sun, longitude: 0 })
@@ -180,7 +182,7 @@ export function createScene(ctx: Context, cam: Camera) {
       const world = 360 * scale
       const top = height / 2 + (lat - 90) * scale
       const left = width / 2 + (wrap(sun.longitude / rad - lon) - 180) * scale
-      ctx.fillStyle = '#050e1d'
+      ctx.fillStyle = '#110f21'
       ctx.fillRect(0, 0, width, height)
       for (let i = -1; i <= 1; i++) {
         ctx.drawImage(light, left + world * i, top, world + .5, world / 2)
@@ -197,10 +199,10 @@ export function createScene(ctx: Context, cam: Camera) {
         }
       }
       ctx.lineWidth = .75
-      ctx.strokeStyle = '#99ceff17'
+      ctx.strokeStyle = '#dec6ff1a'
       ctx.stroke()
       terrain(ctx, cam, sun)
-      hits = labels(ctx, cam, markers, sprite, sun, hits?.slots ?? new Map())
+      hits = labels(ctx, cam, markers, sprite, sun, hits?.slots ?? new Map(), curve)
     },
     pick(p: Point) {
       if (!hits) return

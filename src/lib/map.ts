@@ -27,15 +27,18 @@ export function atmosphere(ctx: Context, w: number, h: number, sun: Sun) {
     for (let x = 0; x < layer.width; x++) {
       const lon = Math.PI * (2 * (x + 0.5) / layer.width - 1)
       const d = altitudeSin(lat, lon, sun) - horizon
-      const daylight = Math.min(1, Math.max(0, 0.5 + d * 3))
-      const glow = Math.exp(-Math.abs(d) * 10)
+      // Broad violet twilight, with a narrower apricot band at first light.
+      const t = Math.min(1, Math.max(0, 0.5 + d * 2.5))
+      const daylight = t * t * (3 - 2 * t)
+      const sky = Math.exp(-Math.abs(d) * 6)
+      const glow = sky * sky
       // Smooth dawn/dusk blend: a hard side flip seams vertically near the
       // poles, where the glow term stays large across many longitudes.
       const dawnMix = 0.5 * (1 - Math.sin(lon - sun.longitude))
       const i = (y * layer.width + x) * 4
-      pixels.data[i] = 5 + daylight * 8 + glow * (13 + dawnMix * 74)
-      pixels.data[i + 1] = 14 + daylight * 25 + glow * (30 + dawnMix * 24)
-      pixels.data[i + 2] = 29 + daylight * 31 + glow * (48 - dawnMix * 31)
+      pixels.data[i] = 16 + daylight * 15 + sky * 40 + glow * dawnMix * 134
+      pixels.data[i + 1] = 14 + daylight * 37 + sky * 35 + glow * 42
+      pixels.data[i + 2] = 34 + daylight * 37 + sky * 92 - glow * dawnMix * 63
       pixels.data[i + 3] = 255
     }
   }
@@ -70,7 +73,7 @@ function terminator(ctx: Context, w: number, h: number, sun: Sun, dawn: boolean)
     else ctx.lineTo(x, y)
     last = x
   })
-  ctx.strokeStyle = dawn ? '#ffb048' : '#75bcff'
+  ctx.strokeStyle = dawn ? '#ffac59' : '#97caff'
   ctx.shadowColor = ctx.strokeStyle
   ctx.shadowBlur = dawn ? 12 : 7
   ctx.lineWidth = dawn ? 3 : 1.2
@@ -108,8 +111,8 @@ export function drawMap(ctx: Context, w: number, h: number, time: number) {
         const lon = (col + 0.5) * 1.2 - 180
         const d = altitudeSin(lat * rad, lon * rad, sun) - horizon
         const dawn = Math.sin(lon * rad - sun.longitude) < 0
-        const color = dawn && Math.abs(d) < 0.12 ? '#ffc26b'
-          : d > 0 ? '#538bb0' : '#25415e'
+        const color = dawn && Math.abs(d) < 0.12 ? '#ffbd80'
+          : d > 0 ? '#94b4c6' : '#494566'
         circle(ctx, w * (col + 0.5) / 300, h * (row + 0.5) / 150, radius, color)
       }
     }

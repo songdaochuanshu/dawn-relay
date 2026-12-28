@@ -95,6 +95,7 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
     if (e.type !== 'pointerup') return cancel()
     flush()
     active.delete(e.pointerId)
+    if (!active.size) camera.wake()
     if (active.size) {
       base = gesture()
       pinchEnded = true
