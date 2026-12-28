@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
 import { cities, type City } from '../data/cities'
 import { clock, dateAt, localDay } from '../lib/local'
 import type { SolarEvent } from '../lib/solar'
 
-const props = defineProps<{ initial?: City; now: number; events: SolarEvent[] }>()
+const props = defineProps<{ initial?: City; preview: boolean; now: number; events: SolarEvent[] }>()
 const city = shallowRef(props.initial)
+const emit = defineEmits<{ select: [City] }>()
+watch(city, value => { if (value) emit('select', value) })
 const search = ref('')
 const results = computed(() => {
   const key = search.value.trim().toLowerCase().replaceAll(' ', '_')
@@ -19,14 +21,15 @@ const info = computed(() => city.value && localDay(city.value, date.value, props
   <template v-if="city && info">
     <p>{{ city.country }} · {{ city.zone }}</p>
     <h2>{{ city.name }}</h2>
-    <p>{{ date }}　当地时间 {{ clock(now, city.zone) }}</p>
+    <p>{{ preview ? '预览 · ' : '' }}{{ date }}　当地时间 {{ clock(now, city.zone) }}</p>
     <dl>
-      <div><dt>今日日出</dt><dd>{{ info.rise }}</dd></div>
-      <div><dt>今日日落</dt><dd>{{ info.set }}</dd></div>
-      <div><dt>今日昼长</dt><dd>{{ info.duration }}</dd></div>
+      <div><dt>日出</dt><dd>{{ info.rise }}</dd></div>
+      <div><dt>日落</dt><dd>{{ info.set }}</dd></div>
+      <div><dt>昼长</dt><dd>{{ info.duration }}</dd></div>
     </dl>
-    <p v-if="info.polar">今天是{{ info.polar }}，没有日出或日落。</p>
+    <p v-if="info.polar">当天是{{ info.polar }}，没有日出或日落。</p>
     <p v-else>按当地自然日估算，— 表示当天无此事件。</p>
+    <p v-if="city.name === '我的位置'">按设备时区显示。位置仅在本页用于计算和标记。</p>
     <button class="outline wide" @click="city = undefined">查看其他城市</button>
   </template>
   <template v-else>

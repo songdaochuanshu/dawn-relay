@@ -3,33 +3,74 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import CityPanel from './components/CityPanel.vue'
 import RelayHeader from './components/RelayHeader.vue'
 import WorldMap from './components/WorldMap.vue'
+import TimeRail from './components/TimeRail.vue'
 import { cities, type City } from './data/cities'
-import { day, minute, relay, schedule } from './lib/solar'
-import { clock, dateAt } from './lib/local'
+import { day, relay, schedule } from './lib/solar'
+import { locate } from './lib/location'
 import { poster } from './lib/poster'
 
-const now = ref(Date.now())
-const mapTime = computed(() => Math.floor(now.value / minute) * minute)
+const real = ref(Date.now())
+const preview = ref<number>()
+const now = computed(() => preview.value ?? real.value)
 const utcDay = computed(() => Math.floor(now.value / day) * day)
 const events = computed(() => schedule(cities, utcDay.value))
 const stops = computed(() => relay(events.value, now.value))
-const following = ref(false)
+const cruising = ref(false)
 const turn = ref(0)
 const focus = computed(() => {
   const { current, nearby } = stops.value
-  return following.value ? nearby[turn.value % nearby.length] : current
+  return cruising.value ? nearby[turn.value % nearby.length] : current
 })
 
+const map = ref<InstanceType<typeof WorldMap>>()
+const collapsed = ref(false)
 const modal = ref<HTMLDialogElement>()
 const panel = ref<'city' | 'poster'>()
 const selected = shallowRef<City>()
 const image = ref('')
+const user = shallowRef<City>()
+const locating = ref(false)
+const notice = ref('')
+const details = computed(() => user.value
+  ? events.value.concat(schedule([user.value], utcDay.value))
+  : events.value)
+
+function seek(time?: number) {
+  cruising.value = false
+  preview.value = time
+  if (time === undefined) nextTick(() => map.value?.reset())
+}
+
+function fly(city: City) {
+  cruising.value = false
+  selected.value = city
+  map.value?.fly(city)
+}
 
 async function openCity(city?: City) {
-  selected.value = city
+  notice.value = ''
+  if (city) fly(city)
+  else selected.value = undefined
   panel.value = 'city'
   await nextTick()
   modal.value!.showModal()
+}
+
+async function myLocation() {
+  if (locating.value) return
+  locating.value = true
+  notice.value = ''
+  try {
+    const city = await locate()
+    if (panel.value) return
+    user.value = city
+    preview.value = undefined
+    await openCity(city)
+  } catch (error) {
+    notice.value = error instanceof Error ? error.message : '无法定位，请检查权限或使用城市搜索。'
+  } finally {
+    locating.value = false
+  }
 }
 
 async function share() {
@@ -46,16 +87,17 @@ function shortcut(event: KeyboardEvent) {
   }
 }
 
-watch(following, (enabled, _, cleanup) => {
+watch(cruising, (enabled, _, cleanup) => {
   turn.value = 0
   if (enabled) {
+    preview.value = undefined
     const timer = window.setInterval(() => { if (!panel.value) turn.value++ }, 8000)
     cleanup(() => clearInterval(timer))
   }
 })
 
 let timer: number
-function tick() { now.value = Date.now() }
+function tick() { real.value = Date.now() }
 onMounted(() => {
   timer = window.setInterval(tick, 1000)
   window.addEventListener('keydown', shortcut)
@@ -69,46 +111,75 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <header>
-    <h1>
-      <svg class="logo" viewBox="0 0 44 38" aria-hidden="true">
-        <path d="M2 26h40M8 31h28m-22 5h16M22 2v5M7 8l4 4m26-4-4 4M2 18l4 1m36-1-4 1"/>
-        <path d="M11 25a11 11 0 0 1 22 0" fill="currentColor" stroke="none"/>
-      </svg>
-      日出接力 <small>DAWN RELAY</small>
-    </h1>
-    <button class="outline search" aria-label="搜索城市" @click="openCity()">
-      <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-      <span>搜索城市</span><kbd>/</kbd>
-    </button>
-    <button class="outline" @click="share">
-      <svg viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2"/></svg>
-      分享
-    </button>
-  </header>
   <main>
-    <RelayHeader :now="now" :current="stops.current" :next="stops.next" @select="openCity" />
-    <WorldMap :time="mapTime" :focus="focus" :next="stops.next.city"
-      :following="following" @select="openCity" />
-    <footer>
-      <div class="legend"><span>日出线</span><span>日落线</span></div>
-      <button class="primary follow" :aria-pressed="following" @click="following = !following">
-        <svg viewBox="0 0 24 24" fill="currentColor">
-          <path v-if="following" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
+    <WorldMap ref="map" :time="now" :current="stops.current.city" :next="stops.next.city"
+      :focus="focus.city" :cruising="cruising" :turn="turn" :user="user" :preview="preview !== undefined"
+      @select="openCity" @manual="cruising = false" />
+    <div class="shade" :class="{ subtle: collapsed || panel }"/>
+    <header>
+      <h1>
+        <svg class="logo" viewBox="0 0 44 38" aria-hidden="true">
+          <path d="M2 26h40M8 31h28m-22 5h16M22 2v5M7 8l4 4m26-4-4 4M2 18l4 1m36-1-4 1"/>
+          <path d="M11 25a11 11 0 0 1 22 0" fill="currentColor" stroke="none"/>
+        </svg>
+        日出接力 <small>DAWN RELAY</small>
+      </h1>
+      <button class="action" aria-label="搜索城市" title="搜索城市 (/)" @click="openCity()">
+        <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+        <span>搜索城市</span>
+      </button>
+      <button class="action" aria-label="分享" title="分享" @click="share">
+        <svg viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2"/></svg>
+        <span>分享</span>
+      </button>
+      <button class="primary" :aria-pressed="cruising" @click="cruising = !cruising">
+        <svg viewBox="0 0 24 24" class="play">
+          <path v-if="cruising" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
           <path v-else d="M6 4l13 8-13 8z"/>
         </svg>
-        {{ following ? '停止追日' : '追日出模式' }}
+        {{ cruising ? '停止巡航' : '追日出' }}
       </button>
-      <time>{{ dateAt(now, 'UTC') }}　{{ clock(now, 'UTC') }} UTC</time>
-    </footer>
+    </header>
+    <Transition name="fade">
+      <RelayHeader v-if="!collapsed && !panel" :now="now" :current="stops.current" :next="stops.next"
+        :preview="preview !== undefined" @select="openCity" />
+    </Transition>
+    <nav aria-label="地图控制">
+      <button :aria-label="collapsed ? '展开信息' : '收起信息'" :title="collapsed ? '展开信息' : '收起信息'"
+        :aria-expanded="!collapsed" @click="collapsed = !collapsed">
+        <svg viewBox="0 0 24 24">
+          <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/>
+          <path v-if="collapsed" d="M3 3l18 18"/>
+        </svg>
+      </button>
+      <button title="我的位置" aria-label="我的位置" :aria-busy="locating" @click="myLocation">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>
+      </button>
+      <button title="回到日出城市" aria-label="回到日出城市" @click="cruising = false; map?.reset()">
+        <svg viewBox="0 0 24 24"><path d="M2 17h20M6 21h12M12 3v3M3 8l2 2m16-2-2 2M6 17a6 6 0 0 1 12 0"/></svg>
+      </button>
+      <button title="放大" aria-label="放大" @click="map?.zoom(1.6)">
+        <svg viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></svg>
+      </button>
+      <button title="缩小" aria-label="缩小" @click="map?.zoom(1 / 1.6)">
+        <svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg>
+      </button>
+    </nav>
+    <div v-if="locating || notice" class="notice" role="status">
+      {{ locating ? '正在获取你的位置…' : notice }}
+      <button v-if="notice" @click="openCity()">搜索</button>
+      <button v-if="notice" aria-label="关闭提示" @click="notice = ''">×</button>
+    </div>
+    <TimeRail :now="now" :preview="preview !== undefined" @seek="seek" />
   </main>
   <dialog ref="modal" :aria-label="panel === 'city' ? '城市日照' : '分享日出'"
-    @close="panel = undefined; image = ''" @click.self="modal?.close()">
+    @close="panel = undefined; image = ''; map?.release()" @click.self="modal?.close()">
     <article>
       <button class="close" aria-label="关闭" @click="modal?.close()">×</button>
-      <CityPanel v-if="panel === 'city'" :initial="selected" :now="now" :events="events" />
+      <CityPanel v-if="panel === 'city'" :initial="selected" :now="now" :events="details"
+        :preview="preview !== undefined" @select="fly" />
       <template v-else-if="panel === 'poster'">
-        <h2>分享此刻的日出</h2>
+        <h2>{{ preview !== undefined ? '分享预览日出' : '分享此刻的日出' }}</h2>
         <img :src="image" alt="日出城市和晨昏线分享图" />
         <p>也可以长按图片保存</p>
         <a :href="image" class="primary wide" download="dawn-relay.png">保存分享图</a>
