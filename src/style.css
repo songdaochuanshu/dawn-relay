@@ -3,7 +3,8 @@
   --gold: #ffd493;
   --line: #afcff02b;
   --muted: #aac2d8;
-  --side: clamp(18px, 5vw, 104px);
+  --side: max(clamp(18px, 5vw, 104px), env(safe-area-inset-left), env(safe-area-inset-right));
+  --rail: calc(91px + max(18px, env(safe-area-inset-bottom)));
   background: #050e1d;
   color: #f8fbff;
   font-family: "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
@@ -48,7 +49,7 @@ header .primary { margin-left: 6px }
 .play { fill: currentColor; width: 16px; height: 16px }
 .story {
   position: absolute; top: max(calc(env(safe-area-inset-top) + 68px), 11.5%);
-  bottom: calc(99px + max(18px, env(safe-area-inset-bottom)));
+  bottom: var(--rail);
   left: var(--side); right: var(--side); display: flex; flex-direction: column;
   justify-content: space-between; align-items: flex-start;
 }
@@ -66,11 +67,12 @@ nav.folded button:not(:first-child) { display: none }
 nav button[aria-busy=true] { color: #8deaff; animation: locating 1s ease-in-out infinite alternate }
 @keyframes locating { to { opacity: .4 } }
 .notice {
-  position: absolute; top: 55%; left: 50%; transform: translateX(-50%); font-size: 13px;
-  display: flex; align-items: center; gap: 8px; padding: 14px 18px; width: max-content;
-  max-width: 92%; border: 1px solid var(--line); background: #081829fa; border-radius: 14px;
+  position: absolute; bottom: calc(var(--rail) + 52px); left: var(--side); font-size: 13px;
+  display: flex; align-items: center; gap: 4px; padding: 8px 10px 8px 14px; width: max-content;
+  max-width: calc(100% - var(--side) - 64px); border: 1px solid var(--line);
+  background: #081829fa; border-radius: 14px; animation: enter .25s ease-out both;
 }
-.notice button { color: var(--gold); white-space: nowrap; padding: 6px }
+.notice button { color: var(--gold); white-space: nowrap; padding: 6px; min-height: 36px; min-width: 36px }
 dialog {
   inset: auto 0 0; margin: 0; width: 100%; max-width: none; max-height: 68dvh;
   padding: 0; background: #091a2bf7; color: inherit; border: 1px solid var(--line);
@@ -80,9 +82,10 @@ dialog[open] { animation: slide .46s cubic-bezier(.16,1,.3,1) both }
 dialog::backdrop { background: #01091652 }
 @keyframes slide { from { transform: translateY(100%); opacity: 0 } }
 @keyframes drawer { from { transform: translateX(100%); opacity: 0 } }
-article { padding: 24px 24px max(24px, env(safe-area-inset-bottom)) }
-.close { position: absolute; top: 12px; right: 12px; width: 38px; height: 38px; font-size: 24px; color: var(--muted) }
-h2 { font-size: 26px; margin: 6px 0 10px }
+article { padding: 24px max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) 24px; overflow-wrap: anywhere }
+.close { position: absolute; top: 12px; right: max(12px, env(safe-area-inset-right)); width: 38px; height: 38px; font-size: 24px; color: var(--muted) }
+h2 { font-size: 26px; margin: 6px 0 10px; padding-right: 32px }
+article > p:first-of-type { padding-right: 32px }
 p { color: var(--muted); font-size: 13px; line-height: 1.65 }
 .wide { width: 100%; margin-top: 20px; height: 44px }
 .outline { border: 1px solid var(--line); background: #10253a }
@@ -92,8 +95,11 @@ img { display: block; width: 100%; border-radius: 12px; margin: 20px auto 10px }
   nav button:hover { border-color: var(--gold); background: #07172c }
   .primary:hover { background: #ffe2a8; color: #291d10 }
 }
+@media (min-width: 680px) {
+  :root { --rail: calc(98px + max(28px, env(safe-area-inset-bottom))) }
+}
 @media (min-width: 780px), (min-aspect-ratio: 13/10) {
-  header { top: max(20px, 4vh); gap: 22px }
+  header { top: max(20px, 4vh, env(safe-area-inset-top)); gap: 22px }
   h1 { gap: 12px }
   h1 small { display: inline; font-size: 11px; font-weight: 500; color: #bcd1e4; letter-spacing: .18em; padding-top: 5px }
   .logo { width: 40px; height: 40px }
@@ -103,7 +109,8 @@ img { display: block; width: 100%; border-radius: 12px; margin: 20px auto 10px }
     background: linear-gradient(90deg, #020b19eb, #050e1db0 25%, transparent 55%),
       linear-gradient(#030e21b3, transparent 24% 65%, #030e20ed 96%);
   }
-  .story { top: 12%; bottom: 21%; right: auto; justify-content: center }
+  .story { top: 12%; bottom: max(21%, var(--rail)); right: 50%; justify-content: center }
+  .notice { left: auto; right: calc(var(--side) + 60px); bottom: var(--rail); max-width: calc(49% - var(--side) - 60px) }
   nav { margin-top: -129px; gap: 10px }
   nav button { width: 44px; height: 44px }
   dialog { inset: 0 0 0 auto; margin: auto 0; width: min(418px, 46%); border-radius: 22px 0 0 22px; max-height: 94dvh }
@@ -115,23 +122,32 @@ img { display: block; width: 100%; border-radius: 12px; margin: 20px auto 10px }
   .logo { width: 24px }
 }
 @media (max-height: 680px) {
-  nav { gap: 4px; margin-top: -94px; right: 12px }
+  nav { gap: 4px; margin-top: -94px; right: max(12px, env(safe-area-inset-right)) }
   nav button { width: 34px; height: 34px }
   .story { top: max(60px, calc(env(safe-area-inset-top) + 48px)) }
   header { top: max(9px, env(safe-area-inset-top)) }
 }
 @media (max-height: 500px) {
-  .story { top: 53px; bottom: 67px }
+  :root { --rail: calc(67px + max(8px, env(safe-area-inset-bottom))) }
+  .story { top: max(53px, calc(env(safe-area-inset-top) + 44px)); bottom: var(--rail) }
   header { gap: 5px }
   header .primary { height: 34px; font-size: 13px }
   h1 small, .action span { display: none }
   nav { grid-template-columns: repeat(2, 1fr); margin-top: -62px }
   nav button:first-child { grid-column: 2 }
+  .notice { right: calc(var(--side) + 84px); max-width: calc(49% - var(--side) - 84px); flex-wrap: wrap; font-size: 12px }
+  .notice button { background: #17354a; border-radius: 8px }
 }
 @media (max-width: 779px) and (max-aspect-ratio: 13/10) {
-  .story { bottom: calc(91px + max(18px, env(safe-area-inset-bottom))) }
-  nav:not(.folded) { top: 49%; right: 10px }
+  nav:not(.folded) { top: 49%; right: max(10px, env(safe-area-inset-right)) }
+  .notice { right: auto; max-width: calc(100% - var(--side) - 92px) }
+  /* Leave the south pole visible when the camera cannot pan any farther. */
+  dialog.north { inset: 0 0 auto; border-radius: 0 0 24px 24px }
+  dialog.north[open] { animation-name: slide-down }
+  dialog.north article { padding-top: max(24px, env(safe-area-inset-top)) }
+  dialog.north .close { top: max(12px, env(safe-area-inset-top)) }
 }
+@keyframes slide-down { from { transform: translateY(-100%); opacity: 0 } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important }
 }

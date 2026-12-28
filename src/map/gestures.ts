@@ -46,15 +46,34 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
     previous = undefined
   }
 
+  function cancel() {
+    cancelTap()
+    cancelAnimationFrame(pending)
+    pending = 0
+    tap = undefined
+    camera.stopDrift()
+    active.clear()
+  }
+  window.addEventListener('blur', cancel, { signal })
+  document.addEventListener('visibilitychange', cancel, { signal })
+  // A toolbar action takes precedence over a city tap waiting for a second tap.
+  window.addEventListener('pointerdown', e => {
+    if (e.target !== canvas) cancelTap()
+  }, { signal, capture: true })
+
   canvas.addEventListener('pointerdown', e => {
     if (e.button !== 0 || active.size >= 2) return
+    clearTimeout(timeout)
     canvas.setPointerCapture(e.pointerId)
     flush()
     camera.stop()
     pinchEnded = false
     active.set(e.pointerId, point(e))
     tap = active.size === 1 ? point(e) : undefined
-    if (!tap) cancelTap()
+    if (!tap) {
+      cancelTap()
+      interrupt()
+    }
     base = gesture()
     lastMove = performance.now()
   }, { signal })
@@ -62,6 +81,7 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
   canvas.addEventListener('pointermove', e => {
     if (!active.has(e.pointerId)) return
     const p = point(e)
+    if (distance(active.get(e.pointerId)!, p) < (pinchEnded ? 4 : .01)) return
     if (tap && distance(tap, p) < 5) return
     tap = undefined
     cancelTap()
@@ -72,14 +92,15 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
 
   function release(e: PointerEvent) {
     if (!active.has(e.pointerId)) return
+    if (e.type !== 'pointerup') return cancel()
     flush()
     active.delete(e.pointerId)
     if (active.size) {
       base = gesture()
       pinchEnded = true
     }
-    if (e.type !== 'pointerup' || performance.now() - lastMove > 85) camera.stop()
-    if (tap && e.type === 'pointerup') {
+    if (performance.now() - lastMove > 85) camera.stop()
+    if (tap) {
       const p = tap
       clearTimeout(timeout)
       if (previous && distance(previous, p) < 36) {
@@ -98,13 +119,15 @@ export function gestures(canvas: HTMLCanvasElement, camera: Camera, interrupt: (
   canvas.addEventListener('lostpointercapture', release, { signal })
   canvas.addEventListener('wheel', e => {
     e.preventDefault()
+    if (active.size || !e.deltaY) return
     cancelTap()
     interrupt()
-    camera.zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(.38, Math.abs(e.deltaY) * .004)), point(e))
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1
+    camera.zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(.38, Math.abs(e.deltaY * unit) * .004)), point(e))
   }, { passive: false, signal })
 
   return {
     held: () => active.size > 0,
-    dispose() { controller.abort(); cancelTap(); cancelAnimationFrame(pending) },
+    dispose() { controller.abort(); cancel() },
   }
 }

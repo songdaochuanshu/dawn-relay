@@ -20,7 +20,7 @@ export async function locate(): Promise<City> {
   const { coords } = await new Promise<GeolocationPosition>((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(resolve, error => {
       const message = error.code === 1
-        ? '定位权限未开启，仍可搜索城市查看日照。'
+        ? '定位被拒绝，请在浏览器的网站设置中允许定位，或搜索城市。'
         : error.code === 3 ? '定位超时，请稍后重试或搜索城市。'
           : '暂时无法获取位置，请稍后重试或搜索城市。'
       reject(new Error(message))
