@@ -23,7 +23,7 @@ const info = computed(() => city.value && localDay(city.value, date.value, props
 <template>
   <template v-if="city && info">
     <p>{{ city.country }} · {{ city.zone }}</p>
-    <h2>{{ city.name }}</h2>
+    <h2 class="city">{{ city.name }}</h2>
     <p>{{ preview ? '预览 · ' : '' }}{{ date }}　当地时间 {{ clock(now, city.zone) }}</p>
     <div class="daylight" aria-hidden="true" :key="city.name">
       <div :style="{ width: info.daylight * 100 + '%' }" />
@@ -55,9 +55,10 @@ const info = computed(() => city.value && localDay(city.value, date.value, props
 </template>
 
 <style scoped>
-.daylight { margin-top: 20px; height: 5px; background: #345d87; border-radius: 5px }
+.city { font: 700 34px/1.25 var(--display) }
+.daylight { margin-top: 20px; height: 3px; background: #637cb2 }
 .daylight div {
-  height: 100%; background: linear-gradient(90deg, #f59e54, #ffe9a1); border-radius: inherit;
+  height: 100%; background: var(--ember);
   box-shadow: 0 0 10px #ffb96166; animation: daybreak .65s ease-out; transform-origin: left;
 }
 @keyframes daybreak { from { transform: scaleX(0) } }
@@ -68,10 +69,11 @@ dl div, .cities button {
   display: flex; align-items: center; width: 100%; padding: 15px 0;
   border-bottom: 1px solid var(--line); font-size: 15px;
 }
+dl div:nth-child(2) dd { color: var(--dusk) }
 dd { color: var(--gold); margin-left: auto; font-size: 20px }
 input {
   margin: 10px 0; width: 100%; border: 1px solid var(--line); padding: 14px;
-  border-radius: 12px; background: #071322; font: inherit; color: white;
+  border-radius: 0; background: #211d33; font: inherit; color: white;
 }
 .cities { max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain }
 small { margin-left: 10px; color: var(--muted) }

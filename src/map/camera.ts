@@ -12,8 +12,9 @@ export class Camera {
   pose: Pose = { lat: 0, lon: 0, scale: 1 }
   reduced = false
   dirty = true
+  wake: () => void = () => {}
   private restore?: Pose
-  private flight?: { from: Pose; to: Pose; start: number; duration: number; dip: number }
+  private flight?: { from: Pose; to: Pose; start: number; duration: number; lift: number }
   private drift = { x: 0, y: 0, zoom: 0, anchor: { x: 0, y: 0 } }
 
   get home() { return Math.max(this.width * 1.14, this.height * 2.15) / 360 }
@@ -36,6 +37,7 @@ export class Camera {
     const limit = Math.max(0, 90 - this.height / (2 * scale))
     this.pose = { lat: clamp(lat, -limit, limit), lon: wrap(lon), scale }
     this.dirty = true
+    this.wake()
   }
 
   project({ lat, lon }: Place): Point {
@@ -110,8 +112,8 @@ export class Camera {
 
   frame(place: Place, scale: number, duration: number, target?: Point) {
     this.restore = undefined
-    const x = target?.x ?? this.width * (this.wide ? .63 : .46)
-    const y = target?.y ?? this.height * (this.wide ? .46 : .515)
+    const x = target?.x ?? this.width * (this.wide ? .66 : .44)
+    const y = target?.y ?? this.height * (this.wide ? .47 : .52)
     // Zoom enough to place high-latitude targets outside the controls without overscroll.
     const poleDistance = place.lat >= 0 ? y : this.height - y
     scale = clamp(Math.max(scale, poleDistance / Math.max(.01, 90 - Math.abs(place.lat))), this.min, this.max)
@@ -129,21 +131,29 @@ export class Camera {
     if (this.reduced || !duration) return this.set(to)
     const from = this.pose
     const distance = Math.hypot(wrap(to.lon - from.lon), to.lat - from.lat)
-    const dip = duration > 500 ? Math.min(.42, distance / 200) : 0
-    this.flight = { from, to, start: performance.now(), duration, dip }
+    // Measure travel in screen widths. Distant transfers pull back before landing,
+    // while short pans, anchored zoom and the eight-second cruise keep their cadence.
+    const travel = distance * Math.min(from.scale, to.scale) / this.width
+    const lift = duration > 500 ? Math.min(1.4, travel * .8) : 0
+    if (duration > 500 && duration < 2000) duration += Math.min(700, travel * 420)
+    this.flight = { from, to, start: performance.now(), duration, lift }
+    this.wake()
   }
 
   step(now: number, dt: number, held: boolean) {
     if (this.flight) {
-      const { from, to, start, duration, dip } = this.flight
+      const { from, to, start, duration, lift } = this.flight
       const t = this.reduced ? 1 : clamp((now - start) / duration, 0, 1)
       const u = t * t * (3 - 2 * t)
+      const pan = duration <= 500 ? u : u * u * (3 - 2 * u)
+      // Interpolate in visible span, keeping the pullback inside the pole limits.
+      const span = (1 - u) / from.scale + u / to.scale
+      const room = Math.max(0, 1 / this.min - span)
+      const extra = Math.min(room, lift * span) * 4 * u * (1 - u)
       this.set({
-        lat: from.lat + (to.lat - from.lat) * u,
-        lon: from.lon + wrap(to.lon - from.lon) * u,
-        // Interpolate reciprocal scale for anchored zoom so the pointer stays fixed.
-        scale: duration <= 320 ? 1 / ((1 - u) / from.scale + u / to.scale)
-          : from.scale * (to.scale / from.scale) ** u * (1 - dip * Math.sin(Math.PI * u)),
+        lat: from.lat + (to.lat - from.lat) * pan,
+        lon: from.lon + wrap(to.lon - from.lon) * pan,
+        scale: 1 / (span + extra),
       })
       if (t === 1) this.flight = undefined
     } else if (!held && !this.reduced) {

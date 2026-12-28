@@ -96,7 +96,7 @@ onBeforeUnmount(() => {
 <style scoped>
 footer {
   position: absolute; bottom: max(env(safe-area-inset-bottom), 18px); left: var(--side); right: var(--side);
-  color: #aec1d4; font-size: 11px; animation: enter .22s both;
+  color: var(--muted); font-size: 11px; animation: enter .22s both;
 }
 .meta, .legend, .legend span, .live { display: flex; align-items: center; gap: 7px }
 .meta { height: 30px; margin-bottom: 6px; gap: 12px }
@@ -104,20 +104,21 @@ footer {
 .live::before {
   content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 9px;
 }
+time { font-family: var(--mono) }
 .live, time { white-space: nowrap }
 @media (max-width: 380px) { .meta { gap: 6px } .live { letter-spacing: 0 } }
 .legend { margin-left: auto; gap: 14px }
-.legend span::before { content: ''; width: 15px; height: 2px; color: #ffbe57; background: currentColor; box-shadow: 0 0 6px }
-.legend span + span::before { color: #7acaff }
+.legend span::before { content: ''; width: 15px; height: 2px; color: var(--ember); background: currentColor; box-shadow: 0 0 6px }
+.legend span + span::before { color: var(--dusk) }
 .ruler { position: relative; padding-top: 7px }
 .ticks, .times { display: flex; justify-content: space-between }
-.ticks { height: 17px; align-items: end; border-bottom: 1px solid #7797b45c }
-.ticks i { width: 1px; background: #7595ad; height: 4px }
+.ticks { height: 17px; align-items: end; border-bottom: 1px solid var(--line) }
+.ticks i { width: 1px; background: #9d92ae; height: 4px }
 .ticks i:nth-child(4n+1) { height: 9px }
 .ticks i:nth-child(12n+1) { height: 16px }
 .ticks .past { background: var(--gold) }
-.ticks::before { content: ''; position: absolute; width: var(--progress); height: 1px; background: #ffcc75 }
-.times { margin-top: 8px; font: 11px ui-monospace, monospace }
+.ticks::before { content: ''; position: absolute; width: var(--progress); height: 1px; background: var(--ember) }
+.times { margin-top: 8px; font: 11px var(--mono) }
 .times span { width: 0; display: flex; justify-content: center }
 .times span:first-child { justify-content: flex-start }
 .times span:last-child { justify-content: flex-end }
@@ -127,11 +128,12 @@ footer {
   background: var(--gold); box-shadow: 0 0 10px #ffbb55;
 }
 .needle::before {
-  content: ''; position: absolute; left: -4px; top: -2px; width: 10px; height: 10px;
-  border-radius: 50%; background: #ffe8ab; box-shadow: 0 0 12px #ffbb55;
+  content: ''; position: absolute; left: -7px; top: -3px; width: 16px; height: 8px;
+  border-radius: 9px 9px 0 0; background: var(--gold); box-shadow: 0 0 12px #ff824a;
   transition: transform .2s ease, background .2s;
 }
 .live.preview { color: #87deff }
+.needle.preview { background: var(--dusk) }
 .needle.preview::before { background: #87deff; transform: translateY(-3px) scale(1.35); box-shadow: 0 0 14px #71bfff }
 input { position: absolute; inset: 0 -8px; width: calc(100% + 16px); height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: none }
 .ruler:focus-within { outline: 1px solid #ffda8944; outline-offset: 6px }

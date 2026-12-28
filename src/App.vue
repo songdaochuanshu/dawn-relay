@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import Masthead from './components/Masthead.vue'
 import CityPanel from './components/CityPanel.vue'
 import SharePanel from './components/SharePanel.vue'
 import RelayHeader from './components/RelayHeader.vue'
@@ -15,6 +16,8 @@ const now = computed(() => preview.value ?? real.value)
 const utcDay = computed(() => Math.floor(now.value / day) * day)
 const events = computed(() => schedule(cities, utcDay.value))
 const stops = computed(() => relay(events.value, now.value))
+// Light every crossing, including simultaneous rises and cities no longer closest.
+const sunrises = computed(() => stops.value.nearby.filter(e => e.time <= now.value && now.value - e.time < minute))
 const cruising = ref(false)
 const turn = ref(0)
 const focus = computed(() => {
@@ -145,34 +148,11 @@ onBeforeUnmount(() => {
 
 <template>
   <main>
-    <WorldMap ref="map" :time="now" :current="stops.current.city" :next="stops.next.city"
+    <WorldMap ref="map" :time="now" :sunrises="sunrises" :current="stops.current.city" :next="stops.next.city"
       :focus="focus.city" :cruising="cruising" :turn="turn" :user="user" :preview="preview !== undefined"
       @select="openCity" @manual="manual" />
     <div class="shade" :class="{ subtle: collapsed || panel }"/>
-    <header v-show="!panel" data-map-obstacle>
-      <h1>
-        <svg class="logo" viewBox="0 0 44 38" aria-hidden="true">
-          <path d="M2 26h40M8 31h28m-22 5h16M22 2v5M7 8l4 4m26-4-4 4M2 18l4 1m36-1-4 1"/>
-          <path d="M11 25a11 11 0 0 1 22 0" fill="currentColor" stroke="none"/>
-        </svg>
-        日出接力 <small>DAWN RELAY</small>
-      </h1>
-      <button class="action" aria-label="搜索城市" title="搜索城市 (/)" @click="openCity()">
-        <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
-        <span>搜索城市</span>
-      </button>
-      <button class="action" aria-label="分享" title="分享" @click="share">
-        <svg viewBox="0 0 24 24"><path d="M12 15V2m-5 5 5-5 5 5M5 10H3v11h18V10h-2"/></svg>
-        <span>分享</span>
-      </button>
-      <button class="primary" :aria-pressed="cruising" @click="cruising = !cruising">
-        <svg viewBox="0 0 24 24" class="play">
-          <path v-if="cruising" d="M6 4h4v16H6zm8 0h4v16h-4z"/>
-          <path v-else d="M6 4l13 8-13 8z"/>
-        </svg>
-        {{ cruising ? '停止巡航' : '追日出' }}
-      </button>
-    </header>
+    <Masthead v-show="!panel" :cruising="cruising" @search="openCity()" @share="share" @cruise="cruising = !cruising" />
     <Transition name="fade">
       <RelayHeader v-if="!collapsed && !panel" :now="now" :current="stops.current" :next="stops.next"
         :preview="preview !== undefined" @select="openCity" />
