@@ -1,26 +1,72 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { dateAt, clock } from '../lib/local'
 import { day, minute } from '../lib/solar'
 
 const props = defineProps<{ now: number; preview: boolean }>()
 const emit = defineEmits<{ seek: [time?: number] }>()
 const value = computed(() => Math.floor(props.now % day / minute))
+const returned = ref(false)
+let feedback: number | undefined
 let frame = 0
+let pointer: number | undefined
+let utc: number | undefined
+let timeout: number | undefined
+
+function start(e: PointerEvent) {
+  if (pointer !== undefined || e.button !== 0) return
+  pointer = e.pointerId
+  utc = Math.floor(props.now / day) * day
+  clearTimeout(timeout)
+}
 function seek(event: Event) {
   const index = Number((event.target as HTMLInputElement).value)
-  const utc = Math.floor(props.now / day) * day
+  utc ??= Math.floor(props.now / day) * day
+  const target = utc + index * minute
   cancelAnimationFrame(frame)
-  frame = requestAnimationFrame(() => emit('seek', utc + index * minute))
+  frame = requestAnimationFrame(() => emit('seek', target))
+  // Assistive technology may change a range without sending pointer or key events.
+  if (pointer === undefined) {
+    clearTimeout(timeout)
+    timeout = window.setTimeout(finish, 1500)
+  }
 }
-onBeforeUnmount(() => cancelAnimationFrame(frame))
+function finish() {
+  cancelAnimationFrame(frame)
+  clearTimeout(timeout)
+  pointer = undefined
+  utc = undefined
+  if (props.preview) {
+    emit('seek')
+    returned.value = true
+    clearTimeout(feedback)
+    feedback = window.setTimeout(() => { returned.value = false }, 1800)
+  }
+}
+function release(e: PointerEvent) {
+  if (e.pointerId === pointer) finish()
+}
+onMounted(() => {
+  window.addEventListener('pointerup', release, true)
+  window.addEventListener('pointercancel', release, true)
+  window.addEventListener('blur', finish)
+  document.addEventListener('visibilitychange', finish)
+})
+onBeforeUnmount(() => {
+  clearTimeout(feedback)
+  cancelAnimationFrame(frame)
+  clearTimeout(timeout)
+  window.removeEventListener('pointerup', release, true)
+  window.removeEventListener('pointercancel', release, true)
+  window.removeEventListener('blur', finish)
+  document.removeEventListener('visibilitychange', finish)
+})
 </script>
 
 <template>
-  <footer>
+  <footer data-map-obstacle>
     <div class="meta">
-      <button v-if="preview" class="live back" @click="emit('seek')">预览 · 回到实时 ↺</button>
-      <span v-else class="live">实时</span>
+      <span class="live" role="status">{{ preview ? '预览 · 松手回实时' : returned ? '已回到实时' : '实时' }}</span>
       <time>{{ dateAt(now, 'UTC').slice(5).replace('-', '/') }}　{{ clock(now, 'UTC') }} UTC</time>
       <div class="legend"><span>日出</span><span>日落</span></div>
     </div>
@@ -32,7 +78,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
         <span v-for="n of 9" :key="n">{{ String((n - 1) * 3).padStart(2, '0') }}:00</span>
       </div>
       <div class="needle"/>
-      <input type="range" min="0" max="1439" step="1" :value="value" @input="seek"
+      <input type="range" min="0" max="1439" step="1" :value="value" @pointerdown="start" @input="seek" @keyup="finish" @blur="finish"
         aria-label="24 小时时间轴，协调世界时" :aria-valuetext="clock(now, 'UTC') + ' UTC'" />
     </div>
   </footer>
@@ -41,7 +87,7 @@ onBeforeUnmount(() => cancelAnimationFrame(frame))
 <style scoped>
 footer {
   position: absolute; bottom: max(env(safe-area-inset-bottom), 18px); left: var(--side); right: var(--side);
-  color: #aec1d4; font-size: 11px; animation: enter .8s .38s both;
+  color: #aec1d4; font-size: 11px; animation: enter .22s both;
 }
 .meta, .legend, .legend span, .live { display: flex; align-items: center; gap: 7px }
 .meta { height: 30px; margin-bottom: 6px; gap: 12px }
@@ -49,7 +95,8 @@ footer {
 .live::before {
   content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; box-shadow: 0 0 9px;
 }
-.back { height: 34px; letter-spacing: 0 }
+.live, time { white-space: nowrap }
+@media (max-width: 380px) { .meta { gap: 6px } .live { letter-spacing: 0 } }
 .legend { margin-left: auto; gap: 14px }
 .legend span::before { content: ''; width: 15px; height: 2px; color: #ffbe57; background: currentColor; box-shadow: 0 0 6px }
 .legend span + span::before { color: #7acaff }
@@ -84,4 +131,5 @@ input { position: absolute; inset: 0 -8px; width: calc(100% + 16px); height: 100
   .times { margin-top: 3px }
 }
 @media (max-width: 360px) { .legend { gap: 6px } .legend span::before { width: 8px } }
+@media (max-width: 330px) { .legend { display: none } }
 </style>

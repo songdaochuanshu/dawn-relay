@@ -12,17 +12,19 @@ export class Camera {
   pose: Pose = { lat: 0, lon: 0, scale: 1 }
   reduced = false
   dirty = true
+  private restore?: Pose
   private flight?: { from: Pose; to: Pose; start: number; duration: number; dip: number }
   private drift = { x: 0, y: 0, zoom: 0, anchor: { x: 0, y: 0 } }
 
   get home() { return Math.max(this.width * 1.14, this.height * 2.15) / 360 }
-  get min() { return this.width / 360 }
+  get min() { return Math.max(this.width / 360, this.height / 180) }
   get max() { return this.home * 7 }
   get wide() { return this.width >= 780 || this.width > this.height * 1.3 }
 
   resize(width: number, height: number) {
     const ratio = this.pose.scale / this.home
     this.stop()
+    this.restore = undefined
     this.width = width
     this.height = height
     this.set({ ...this.pose, scale: this.home * ratio })
@@ -30,8 +32,8 @@ export class Camera {
 
   private set({ lat, lon, scale }: Pose) {
     scale = clamp(scale, this.min, this.max)
-    // At world scale keep both poles visible. Allow polar targets to reach the stage.
-    const limit = Math.max(0, 90 - this.height * .24 / scale)
+    // Longitude wraps. Latitude stops exactly at the projected poles.
+    const limit = Math.max(0, 90 - this.height / (2 * scale))
     this.pose = { lat: clamp(lat, -limit, limit), lon: wrap(lon), scale }
     this.dirty = true
   }
@@ -62,27 +64,46 @@ export class Camera {
   }
 
   move(anchor: Point, dx: number, dy: number, factor: number, ms: number) {
+    this.restore = undefined
+    const start = this.pose
     this.set(this.transform(anchor, dx, dy, factor))
     const v = this.drift
     const mix = (old: number, change: number) => .55 * old + .45 * change / Math.max(ms, 8)
-    v.x = mix(v.x, dx)
-    v.y = mix(v.y, dy)
-    v.zoom = clamp(mix(v.zoom, Math.log(factor)), -.0016, .0016)
+    v.x = clamp(mix(v.x, dx), -2.5, 2.5)
+    v.y = clamp(mix(v.y, dy), -2.5, 2.5)
+    v.zoom = clamp(mix(v.zoom, Math.log(this.pose.scale / start.scale)), -.0016, .0016)
     v.anchor = { x: anchor.x + dx, y: anchor.y + dy }
   }
 
   zoom(factor: number, anchor = { x: this.width / 2, y: this.height / 2 }) {
+    this.restore = undefined
     const pending = this.flight?.duration === 300 ? this.flight.to.scale : this.pose.scale
     this.fly(this.transform(anchor, 0, 0, factor * pending / this.pose.scale), 300)
   }
 
-  frame(place: Place, scale: number, duration: number, detail = false) {
-    // Leave space beside the desktop drawer or above the mobile bottom sheet.
-    const x = detail ? (this.wide ? .39 : .5) : (this.wide ? .63 : .46)
-    const y = detail ? (this.wide ? .48 : .24) : (this.wide ? .46 : .515)
+  doubleTap(anchor: Point) {
+    if (this.restore) {
+      const previous = this.restore
+      this.restore = undefined
+      this.fly(previous, 320)
+    } else if (this.pose.scale >= this.max - .001) {
+      this.fly(this.transform(anchor, 0, 0, this.home / this.pose.scale), 320)
+    } else {
+      this.restore = this.pose
+      this.fly(this.transform(anchor, 0, 0, 2), 320)
+    }
+  }
+
+  frame(place: Place, scale: number, duration: number, target?: Point) {
+    this.restore = undefined
+    const x = target?.x ?? this.width * (this.wide ? .63 : .46)
+    const y = target?.y ?? this.height * (this.wide ? .46 : .515)
+    // Zoom enough to place high-latitude targets outside the controls without overscroll.
+    const poleDistance = place.lat >= 0 ? y : this.height - y
+    scale = clamp(Math.max(scale, poleDistance / Math.max(.01, 90 - Math.abs(place.lat))), this.min, this.max)
     this.fly({
-      lon: place.lon - (x - .5) * this.width / scale,
-      lat: place.lat + (y - .5) * this.height / scale,
+      lon: place.lon - (x - this.width / 2) / scale,
+      lat: place.lat + (y - this.height / 2) / scale,
       scale,
     }, duration)
   }
@@ -110,11 +131,16 @@ export class Camera {
     } else if (!held && !this.reduced) {
       const v = this.drift
       const decay = Math.exp(-dt / 145)
+      const travel = 145 * (1 - decay)
+      if (Math.hypot(v.x, v.y, v.zoom * 300) < .015) return
+      const dx = v.x * travel
+      const dy = v.y * travel
+      this.set(this.transform(v.anchor, dx, dy, Math.exp(v.zoom * travel)))
+      v.anchor.x += dx
+      v.anchor.y += dy
       v.x *= decay
       v.y *= decay
       v.zoom *= decay
-      if (Math.hypot(v.x, v.y, v.zoom * 300) < .015) return
-      this.set(this.transform(v.anchor, v.x * dt, v.y * dt, Math.exp(clamp(v.zoom * dt, -.1, .1))))
     }
   }
 }

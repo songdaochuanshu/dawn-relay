@@ -4,6 +4,7 @@ import type { City } from '../data/cities'
 import { rad, sunAt, type Sun } from '../lib/solar'
 import { eachArcPoint } from '../lib/map'
 import { Camera, wrap, type Point } from '../map/camera'
+import { detailCenter } from '../map/layout'
 import { gestures } from '../map/gestures'
 import { arc, createScene } from '../map/scene'
 
@@ -83,7 +84,8 @@ function manualControl() {
 function fly(city: City) {
   manual = false
   selected = city
-  cam.frame(city, Math.max(cam.home * 1.65, cam.pose.scale), 1250, true)
+  cam.dirty = true
+  cam.frame(city, Math.max(cam.home * 1.65, cam.pose.scale), 900, detailCenter(cam.width, cam.height))
 }
 function reset() {
   manual = false
@@ -98,13 +100,14 @@ function release() {
   selected = undefined
   cam.dirty = true
 }
-defineExpose({ fly, reset, zoom, release })
+function refresh() { cam.dirty = true }
+defineExpose({ fly, reset, zoom, release, refresh })
 
 function track() {
   selected = undefined
   manual = false
   if (!props.cruising) {
-    cam.frame(props.focus, cam.home, props.preview ? 175 : 1450)
+    cam.frame(props.focus, cam.home, props.preview ? 0 : 950)
     return
   }
   // Cruise along the actual dawn arc, even when only one city is nearby.
@@ -122,16 +125,10 @@ function track() {
   cam.frame(target, cam.home * (props.turn % 2 ? 1.42 : 1.18), 7200)
 }
 
-watch(() => props.time, () => {
-  if (props.preview) {
-    cam.dirty = true
-    if (selected || manual) track()
-  }
-})
-watch([() => props.current, () => props.next, () => props.user], () => { cam.dirty = true })
+watch([() => props.current, () => props.next, () => props.user], refresh)
 watch([() => props.focus, () => props.turn, () => props.cruising, () => props.preview], () => {
-  if (manual && !props.cruising) return
-  if (!selected || props.cruising) track()
+  if (selected || (manual && !props.cruising && !props.preview)) return
+  track()
 })
 
 let dispose: () => void
@@ -158,34 +155,27 @@ onMounted(() => {
     el.getContext('2d')!.setTransform(ratio, 0, 0, ratio, 0, 0)
     cam.resize(w, h)
     if (!ready) {
-      cam.frame(props.focus, cam.home * 1.36, 0)
-      cam.frame(props.focus, cam.home, 1800)
+      cam.frame(props.focus, cam.home * 1.06, 0)
+      cam.frame(props.focus, cam.home, 420)
     } else if (!manual) {
       if (selected) fly(selected)
       else track()
     }
     ready = true
   }
-  resize()
-  const observer = new ResizeObserver(resize)
-  observer.observe(el)
 
   let lastTime = 0
   let lastFrame = 0
   let lastPaint = 0
   let frame = 0
   let interval = 15
-  function render(now: number) {
-    frame = requestAnimationFrame(render)
-    if (!ready || now - lastFrame < interval) return
-    cam.step(now, Math.min(40, now - lastFrame), controls.held())
-    lastFrame = now
+  function draw(now: number) {
     if (cam.dirty || lastTime !== props.time) {
       const sun = sunAt(props.time)
       project(sun)
       if (cam.dirty || Math.abs(props.time - lastPaint) >= 10000 || props.preview) {
         const start = performance.now()
-        scene.paint(sun, props)
+        scene.paint(sun, { ...props, selected })
         // Limit redraws on slower devices without changing the clock or flight time.
         if (performance.now() - start > 13) interval = 30
         placeMarkers()
@@ -196,11 +186,42 @@ onMounted(() => {
     }
     animateRelay(now)
   }
+  function render(now: number) {
+    frame = requestAnimationFrame(render)
+    if (!ready || now - lastFrame < interval) return
+    cam.step(now, Math.min(40, now - lastFrame), controls.held())
+    lastFrame = now
+    draw(now)
+  }
+
+  resize()
+  if (ready) draw(performance.now())
+  const observer = new ResizeObserver(() => {
+    resize()
+    if (ready && cam.dirty) draw(performance.now())
+  })
+  observer.observe(el)
+  const sheet = document.querySelector('dialog')
+  const sheetObserver = new ResizeObserver(() => {
+    if (selected && sheet?.open) fly(selected)
+    else refresh()
+  })
+  if (sheet) sheetObserver.observe(sheet)
+
+  // Publish the canvas and the HUD in the same Vue update while scrubbing.
+  watch([() => props.time, () => props.preview], ([, preview], [, wasPreview]) => {
+    if (!ready || (!preview && !wasPreview)) return
+    if (preview && (manual || selected)) track()
+    cam.dirty = true
+    draw(performance.now())
+  }, { flush: 'post' })
+
   frame = requestAnimationFrame(render)
   dispose = () => {
     cancelAnimationFrame(frame)
     controls.dispose()
     observer.disconnect()
+    sheetObserver.disconnect()
     motion.removeEventListener('change', preference)
   }
 })
@@ -209,7 +230,7 @@ onBeforeUnmount(() => dispose?.())
 
 <template>
   <section class="world" aria-label="世界晨昏线地图">
-    <canvas ref="canvas" aria-label="拖动平移，双击或捏合缩放，点击城市查看日照" />
+    <canvas ref="canvas" aria-label="拖动平移，双击放大或还原，双指捏合缩放，点击城市查看日照" />
     <svg class="light" aria-hidden="true">
       <defs>
         <path id="dawn" :d="dawn" vector-effect="non-scaling-stroke" />
@@ -242,7 +263,7 @@ onBeforeUnmount(() => dispose?.())
 
 <style scoped>
 .world, canvas, .light { position: absolute; inset: 0; width: 100%; height: 100%; overflow: hidden }
-.world { animation: rise 1.3s both; pointer-events: none }
+.world { pointer-events: none }
 canvas { touch-action: none; cursor: grab; pointer-events: auto }
 canvas:active { cursor: grabbing }
 .light { fill: none }
@@ -263,6 +284,5 @@ canvas:active { cursor: grabbing }
 .glow { animation: breathe 4.6s ease-in-out infinite alternate }
 @keyframes ripple { from { transform: scale(.42); opacity: .98 } to { transform: scale(1.9); opacity: 0 } }
 @keyframes breathe { from { opacity: .46 } to { opacity: 1 } }
-@keyframes rise { from { opacity: 0 } to { opacity: 1 } }
 @media (prefers-reduced-motion: reduce) { .spark { display: none } }
 </style>

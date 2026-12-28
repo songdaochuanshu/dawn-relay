@@ -3,6 +3,7 @@ import land from '../data/land.json'
 import { atmosphere, eachArcPoint } from '../lib/map'
 import { altitudeSin, horizon, rad, type Sun } from '../lib/solar'
 import { Camera, clamp, wrap, type Point } from './camera'
+import { obstacles } from './layout'
 
 type Context = CanvasRenderingContext2D
 export interface Markers {
@@ -10,6 +11,7 @@ export interface Markers {
   next: City
   focus: City
   user?: City
+  selected?: City
 }
 
 const dots = land.map((spans, row) => {
@@ -93,12 +95,12 @@ function terrain(ctx: Context, camera: Camera, sun: Sun) {
 
 type Box = { x: number; y: number; w: number; h: number }
 function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasElement, sun: Sun) {
-  const { focus, current, next, user } = markers
+  const { focus, current, next, user, selected } = markers
   const { width, height, pose: { scale } } = cam
-  const occupied: Box[] = []
+  const occupied = obstacles()
   const visible = new Map<City, Point>()
   const targets: (Box & { city: City })[] = []
-  const ranked = [focus, user, current, next, ...cities]
+  const ranked = [selected, focus, user, current, next, ...cities]
   for (const city of ranked) {
     if (!city || visible.has(city)) continue
     const p = cam.project(city)
@@ -114,7 +116,7 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
       ctx.drawImage(sprite, -r, -r, r * 2, r * 2)
       ctx.restore()
     }
-    const special = city === current || city === next || city === focus || city === user
+    const special = city === selected || city === current || city === next || city === focus || city === user
     const radius = special ? 12 : 4
     occupied.push({ x: x - radius, y: y - radius, w: radius * 2, h: radius * 2 })
     disc(ctx, x, y, 3.6, '#021024cc')
@@ -122,7 +124,7 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
   }
   let remaining = clamp(Math.round(width * height * scale / 530000), 1, 80)
   for (const [city, { x, y }] of visible) {
-    const key = city === focus || city === current || city === next || city === user
+    const key = city === selected || city === focus || city === current || city === next || city === user
     if (!key && (scale < 3 || remaining < 1)) continue
     const size = key ? 15 : 12
     ctx.font = (key ? '600 ' : '400 ') + size + 'px system-ui, sans-serif'
@@ -131,8 +133,10 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
     const candidates = [
       { x: x + 14, y: y - h / 2 }, { x: x - w - 14, y: y - h / 2 },
       { x: x - w / 2, y: y - h - 17 }, { x: x - w / 2, y: y + 17 },
+      { x: x - w - 9, y: y - h - 10 }, { x: x + 9, y: y - h - 10 },
+      { x: x - w - 9, y: y + 10 }, { x: x + 9, y: y + 10 },
     ]
-    const box = candidates.find(p => p.x > 4 && p.x + w < width - 5 && p.y > 55 && p.y + h < height - 97
+    const box = candidates.find(p => p.x > 4 && p.x + w < width - 5 && p.y > 5 && p.y + h < height - 5
       && !occupied.some(b => p.x < b.x + b.w && p.x + w > b.x && p.y < b.y + b.h && p.y + h > b.y))
     if (!box) continue
     occupied.push({ ...box, w, h })
@@ -144,7 +148,7 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
     ctx.lineWidth = 4
     ctx.strokeStyle = '#061326db'
     ctx.strokeText(city.name, left, base)
-    ctx.fillStyle = city === user ? '#8feaff' : key ? '#ffe2aa' : '#b1cada'
+    ctx.fillStyle = city === user || city === selected ? '#8feaff' : key ? '#ffe2aa' : '#b1cada'
     ctx.fillText(city.name, left, base)
     if (!key) remaining--
   }
