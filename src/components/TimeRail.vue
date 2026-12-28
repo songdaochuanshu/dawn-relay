@@ -6,6 +6,8 @@ import { day, minute } from '../lib/solar'
 const props = defineProps<{ now: number; preview: boolean }>()
 const emit = defineEmits<{ seek: [time?: number] }>()
 const value = computed(() => Math.floor(props.now % day / minute))
+const slider = ref<HTMLInputElement>()
+const dragging = ref(false)
 const returned = ref(false)
 let feedback: number | undefined
 let frame = 0
@@ -15,7 +17,9 @@ let timeout: number | undefined
 
 function start(e: PointerEvent) {
   if (pointer !== undefined || e.button !== 0) return
+  slider.value!.setPointerCapture(e.pointerId)
   pointer = e.pointerId
+  dragging.value = true
   utc = Math.floor(props.now / day) * day
   clearTimeout(timeout)
 }
@@ -25,17 +29,21 @@ function seek(event: Event) {
   const target = utc + index * minute
   cancelAnimationFrame(frame)
   frame = requestAnimationFrame(() => emit('seek', target))
-  // Assistive technology may change a range without sending pointer or key events.
+  // Give keyboard and assistive input time to read the preview between steps.
   if (pointer === undefined) {
     clearTimeout(timeout)
     timeout = window.setTimeout(finish, 1500)
   }
 }
 function finish() {
+  if (utc === undefined) return
   cancelAnimationFrame(frame)
   clearTimeout(timeout)
   pointer = undefined
+  dragging.value = false
   utc = undefined
+  // A short tap can end before the scheduled frame reaches Vue.
+  if (slider.value) slider.value.value = String(value.value)
   if (props.preview) {
     emit('seek')
     returned.value = true
@@ -66,19 +74,20 @@ onBeforeUnmount(() => {
 <template>
   <footer data-map-obstacle>
     <div class="meta">
-      <span class="live" role="status">{{ preview ? '预览 · 松手回实时' : returned ? '已回到实时' : '实时' }}</span>
+      <span class="live" :class="{ preview }" role="status">{{ preview ? (dragging ? '松手回实时' : '预览中') : returned ? '已回到实时' : '实时' }}</span>
       <time>{{ dateAt(now, 'UTC').slice(5).replace('-', '/') }}　{{ clock(now, 'UTC') }} UTC</time>
       <div class="legend"><span>日出</span><span>日落</span></div>
     </div>
     <div class="ruler" :style="{ '--progress': value / 1439 * 100 + '%' }">
       <div class="ticks" aria-hidden="true">
-        <i v-for="n of 97" :key="n" :class="{ past: (n - 1) * 15 <= value }"/>
+        <i v-for="n of 97" :key="n" :class="{ past: Math.min(1439, (n - 1) * 15) <= value }"/>
       </div>
       <div class="times" aria-hidden="true">
-        <span v-for="n of 9" :key="n">{{ String((n - 1) * 3).padStart(2, '0') }}:00</span>
+        <span v-for="n of 9" :key="n">{{ n === 9 ? '23:59' : String((n - 1) * 3).padStart(2, '0') + ':00' }}</span>
       </div>
-      <div class="needle"/>
-      <input type="range" min="0" max="1439" step="1" :value="value" @pointerdown="start" @input="seek" @keyup="finish" @blur="finish"
+      <div class="needle" :class="{ preview }"/>
+      <input ref="slider" type="range" min="0" max="1439" step="1" :value="value" @pointerdown="start" @input="seek"
+        @lostpointercapture="release" @keydown.esc.prevent="finish" @blur="finish"
         aria-label="24 小时时间轴，协调世界时" :aria-valuetext="clock(now, 'UTC') + ' UTC'" />
     </div>
   </footer>
@@ -109,6 +118,9 @@ footer {
 .ticks .past { background: var(--gold) }
 .ticks::before { content: ''; position: absolute; width: var(--progress); height: 1px; background: #ffcc75 }
 .times { margin-top: 8px; font: 11px ui-monospace, monospace }
+.times span { width: 0; display: flex; justify-content: center }
+.times span:first-child { justify-content: flex-start }
+.times span:last-child { justify-content: flex-end }
 .times span:nth-child(even) { display: none }
 .needle {
   position: absolute; top: 4px; height: 23px; width: 2px; left: var(--progress); transform: translateX(-50%);
@@ -117,16 +129,19 @@ footer {
 .needle::before {
   content: ''; position: absolute; left: -4px; top: -2px; width: 10px; height: 10px;
   border-radius: 50%; background: #ffe8ab; box-shadow: 0 0 12px #ffbb55;
+  transition: transform .2s ease, background .2s;
 }
+.live.preview { color: #87deff }
+.needle.preview::before { background: #87deff; transform: translateY(-3px) scale(1.35); box-shadow: 0 0 14px #71bfff }
 input { position: absolute; inset: 0 -8px; width: calc(100% + 16px); height: 100%; margin: 0; opacity: 0; cursor: ew-resize; touch-action: none }
 .ruler:focus-within { outline: 1px solid #ffda8944; outline-offset: 6px }
 @media (min-width: 680px) {
-  .times span:nth-child(even) { display: inline }
-  footer { font-size: 13px; bottom: 28px }
+  .times span:nth-child(even) { display: flex }
+  footer { font-size: 13px; bottom: max(28px, env(safe-area-inset-bottom)) }
   .meta { margin-bottom: 12px }
 }
 @media (max-height: 500px) {
-  footer { bottom: 8px }
+  footer { bottom: max(8px, env(safe-area-inset-bottom)) }
   .meta { margin: 0; height: 22px }
   .times { margin-top: 3px }
 }

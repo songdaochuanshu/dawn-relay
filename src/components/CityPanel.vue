@@ -25,12 +25,17 @@ const info = computed(() => city.value && localDay(city.value, date.value, props
     <p>{{ city.country }} · {{ city.zone }}</p>
     <h2>{{ city.name }}</h2>
     <p>{{ preview ? '预览 · ' : '' }}{{ date }}　当地时间 {{ clock(now, city.zone) }}</p>
+    <div class="daylight" aria-hidden="true" :key="city.name">
+      <div :style="{ width: info.daylight * 100 + '%' }" />
+    </div>
     <dl>
       <div><dt>日出</dt><dd>{{ info.rise }}</dd></div>
       <div><dt>日落</dt><dd>{{ info.set }}</dd></div>
       <div><dt>昼长</dt><dd>{{ info.duration }}</dd></div>
     </dl>
-    <p v-if="info.polar">当天是{{ info.polar }}，没有日出或日落。</p>
+    <p v-if="info.polar" class="polar" :class="{ night: !info.daylight }">{{ info.polar }} · {{ info.daylight ? '今天太阳不落' : '今天太阳不升起' }}</p>
+    <p v-else-if="info.rise === '—'">当地今天只有日落，没有日出。</p>
+    <p v-else-if="info.set === '—'">当地今天只有日出，没有日落。</p>
     <p v-else>按当地自然日估算，— 表示当天无此事件。</p>
     <p v-if="city.name === '我的位置'">按上方时区计算。位置仅在本页用于计算和标记。</p>
     <button class="outline wide" @click="city = undefined">查看其他城市</button>
@@ -50,7 +55,15 @@ const info = computed(() => city.value && localDay(city.value, date.value, props
 </template>
 
 <style scoped>
-dl { margin: 22px 0; border-top: 1px solid var(--line) }
+.daylight { margin-top: 20px; height: 5px; background: #345d87; border-radius: 5px }
+.daylight div {
+  height: 100%; background: linear-gradient(90deg, #f59e54, #ffe9a1); border-radius: inherit;
+  box-shadow: 0 0 10px #ffb96166; animation: daybreak .65s ease-out; transform-origin: left;
+}
+@keyframes daybreak { from { transform: scaleX(0) } }
+.polar { color: var(--gold) }
+.polar.night { color: #93d5ff }
+dl { margin: 6px 0 18px }
 dl div, .cities button {
   display: flex; align-items: center; width: 100%; padding: 15px 0;
   border-bottom: 1px solid var(--line); font-size: 15px;
@@ -60,7 +73,7 @@ input {
   margin: 10px 0; width: 100%; border: 1px solid var(--line); padding: 14px;
   border-radius: 12px; background: #071322; font: inherit; color: white;
 }
-.cities { max-height: 52dvh; overflow-y: auto }
+.cities { max-height: 52dvh; overflow-y: auto; overscroll-behavior: contain }
 small { margin-left: 10px; color: var(--muted) }
 .cities span { margin-left: auto; color: var(--muted); padding-right: 8px }
 </style>

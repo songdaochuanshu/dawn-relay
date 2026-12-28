@@ -94,12 +94,14 @@ function terrain(ctx: Context, camera: Camera, sun: Sun) {
 }
 
 type Box = { x: number; y: number; w: number; h: number }
-function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasElement, sun: Sun) {
+function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasElement, sun: Sun,
+  previous: Map<City, number>) {
   const { focus, current, next, user, selected } = markers
   const { width, height, pose: { scale } } = cam
   const occupied = obstacles()
   const visible = new Map<City, Point>()
   const targets: (Box & { city: City })[] = []
+  const slots = new Map<City, number>()
   const ranked = [selected, focus, user, current, next, ...cities]
   for (const city of ranked) {
     if (!city || visible.has(city)) continue
@@ -124,6 +126,7 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
   }
   let remaining = clamp(Math.round(width * height * scale / 530000), 1, 80)
   for (const [city, { x, y }] of visible) {
+    if (x < 0 || x > width || y < 0 || y > height) continue
     const key = city === selected || city === focus || city === current || city === next || city === user
     if (!key && (scale < 3 || remaining < 1)) continue
     const size = key ? 15 : 12
@@ -133,12 +136,17 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
     const candidates = [
       { x: x + 14, y: y - h / 2 }, { x: x - w - 14, y: y - h / 2 },
       { x: x - w / 2, y: y - h - 17 }, { x: x - w / 2, y: y + 17 },
-      { x: x - w - 9, y: y - h - 10 }, { x: x + 9, y: y - h - 10 },
-      { x: x - w - 9, y: y + 10 }, { x: x + 9, y: y + 10 },
+      { x: x - w - 10, y: y - h - 14 }, { x: x + 10, y: y - h - 14 },
+      { x: x - w - 10, y: y + 14 }, { x: x + 10, y: y + 14 },
     ]
-    const box = candidates.find(p => p.x > 4 && p.x + w < width - 5 && p.y > 5 && p.y + h < height - 5
-      && !occupied.some(b => p.x < b.x + b.w && p.x + w > b.x && p.y < b.y + b.h && p.y + h > b.y))
-    if (!box) continue
+    // Keep the previous side during a flight as long as it still clears all obstacles.
+    const fits = (p: Point) => p.x > 4 && p.x + w < width - 5 && p.y > 5 && p.y + h < height - 5
+      && !occupied.some(b => p.x < b.x + b.w && p.x + w > b.x && p.y < b.y + b.h && p.y + h > b.y)
+    const prior = previous.get(city)
+    const slot = prior !== undefined && fits(candidates[prior]) ? prior : candidates.findIndex(fits)
+    if (slot === -1) continue
+    slots.set(city, slot)
+    const box = candidates[slot]
     occupied.push({ ...box, w, h })
     targets.push({ ...box, w, h, city })
     const left = box.x + 7
@@ -152,7 +160,7 @@ function labels(ctx: Context, cam: Camera, markers: Markers, sprite: HTMLCanvasE
     ctx.fillText(city.name, left, base)
     if (!key) remaining--
   }
-  return { visible, targets }
+  return { visible, targets, slots }
 }
 
 export function createScene(ctx: Context, cam: Camera) {
@@ -192,7 +200,7 @@ export function createScene(ctx: Context, cam: Camera) {
       ctx.strokeStyle = '#99ceff17'
       ctx.stroke()
       terrain(ctx, cam, sun)
-      hits = labels(ctx, cam, markers, sprite, sun)
+      hits = labels(ctx, cam, markers, sprite, sun, hits?.slots ?? new Map())
     },
     pick(p: Point) {
       if (!hits) return

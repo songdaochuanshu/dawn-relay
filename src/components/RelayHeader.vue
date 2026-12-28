@@ -2,7 +2,7 @@
 import { computed } from 'vue'
 import { minute, type SolarEvent } from '../lib/solar'
 import type { City } from '../data/cities'
-import { clock, countdown, proximity } from '../lib/local'
+import { clock, countdown, dateAt, proximity } from '../lib/local'
 
 const props = defineProps<{ now: number; current: SolarEvent; next: SolarEvent; preview: boolean }>()
 defineEmits<{ select: [City] }>()
@@ -14,10 +14,15 @@ const status = computed(() => {
   return delta >= -10 * minute ? '刚刚日出' : '已日出'
 })
 const remaining = computed(() => countdown(props.next.time - props.now))
+const riseDate = computed(() => {
+  const { city, time } = props.current
+  const date = dateAt(time, city.zone)
+  return date === dateAt(props.now, city.zone) ? '' : date.slice(5).replace('-', '/') + ' '
+})
 </script>
 
 <template>
-  <section class="story" aria-label="日出接力">
+  <section class="story" aria-label="日出接力" :class="{ preview }">
     <button class="headline" data-map-obstacle :key="current.city.name" @click="$emit('select', current.city)">
       <span class="eyebrow">{{ preview ? '预览 · ' : '' }}{{ status }}
         <small v-if="status !== '正在日出'">{{ proximity(current.time - now) }}</small>
@@ -25,7 +30,7 @@ const remaining = computed(() => countdown(props.next.time - props.now))
       <strong :style="{ '--letters': current.city.name.length }">{{ current.city.name }}</strong>
       <span class="local">{{ current.city.country }}
         <i/>当地 {{ clock(now, current.city.zone) }}
-        <i/><span class="sun">{{ clock(current.time, current.city.zone) }} 日出</span>
+        <i/><span class="sun">{{ riseDate }}{{ clock(current.time, current.city.zone) }} 日出</span>
       </span>
     </button>
     <button class="next" data-map-obstacle @click="$emit('select', next.city)">
@@ -43,6 +48,7 @@ const remaining = computed(() => countdown(props.next.time - props.now))
 
 <style scoped>
 .story { pointer-events: none }
+.story.preview .headline, .story.preview b { animation: none }
 .story button { pointer-events: auto; text-align: left; text-shadow: 0 2px 18px #030e20 }
 .headline {
   display: grid; gap: clamp(9px, 1.7vh, 24px); justify-items: start;
@@ -58,10 +64,11 @@ strong {
   display: block; font-size: min(15vw, 8dvh, calc(82vw / var(--letters)));
   letter-spacing: -.025em; font-weight: 750; line-height: 1.16; color: #fff5db;
 }
-.local { font-size: clamp(12px, 3.2vw, 16px); display: flex; align-items: center; gap: .8em; color: #dfebf6 }
+.local { font-size: clamp(12px, 3.2vw, 16px); display: flex; flex-wrap: wrap; align-items: center; gap: .8em; color: #dfebf6 }
 .local i { width: 2px; height: 2px; border-radius: 50%; background: #afc1d4 }
 .sun { color: var(--gold) }
-.next { display: flex; gap: 9px; color: var(--muted); align-items: center; font-size: 13px; min-height: 42px }
+.next { display: flex; max-width: 100%; gap: 9px; color: var(--muted); align-items: center; font-size: 13px; min-height: 42px }
+.next > span { flex-shrink: 0 }
 .next svg { color: var(--gold); width: 30px; height: 20px }
 b { color: #fff7ea; font-size: 16px; font-weight: 550; animation: enter .22s both }
 .counter {

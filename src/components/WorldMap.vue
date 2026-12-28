@@ -23,7 +23,8 @@ const route = ref('')
 const pins = shallowRef<Record<string, Point>>({})
 let curve: [Point, Point, Point] | undefined
 let previousDeclination = Infinity
-const copyOffset = ref(0)
+const worldWidth = ref(0)
+let relayStart = 0
 let selected: City | undefined
 let manual = false
 
@@ -43,13 +44,13 @@ function placeMarkers() {
   const b = cam.project(props.next)
   const points: Record<string, Point> = { current: a, next: b }
   if (props.user) points.user = cam.project(props.user)
-  if (props.focus !== props.current) points.focus = cam.project(props.focus)
+  if (props.focus !== props.current && props.focus !== selected) points.focus = cam.project(props.focus)
   if (selected && selected !== props.user && selected !== props.current) points.selected = cam.project(selected)
   pins.value = points
 
   // Take the short route across the antimeridian and bow out for north-south relays.
   const end = { x: a.x + wrap(props.next.lon - props.current.lon) * cam.pose.scale, y: b.y }
-  copyOffset.value = Math.abs(end.x - b.x) > 1 ? b.x - end.x : 0
+  worldWidth.value = 360 * cam.pose.scale
   const dx = end.x - a.x
   const dy = end.y - a.y
   const bend = Math.min(110, 22 + Math.hypot(dx, dy) * .22)
@@ -62,22 +63,23 @@ function placeMarkers() {
 }
 
 function animateRelay(now: number) {
-  if (!curve || !spark.value || cam.reduced) return
+  if (!curve || !spark.value || cam.reduced || props.preview) return
   const [a, c, b] = curve
-  const t = (now % 4200) / 4200
+  const t = Math.max(0, now - relayStart) % 4200 / 4200
   const u = 1 - t
   const x = u * u * a.x + 2 * u * t * c.x + t * t * b.x
   const y = u * u * a.y + 2 * u * t * c.y + t * t * b.y
-  const screenX = (x < 0 || x > cam.width) ? x + copyOffset.value : x
+  const screenX = x - Math.round((x - cam.width / 2) / worldWidth.value) * worldWidth.value
+  spark.value.style.opacity = String(Math.min(1, t * 10, u * 10))
   spark.value.style.transform = `translate3d(${screenX}px,${y}px,0)`
 }
 
 function manualControl() {
+  emit('manual')
   if (!manual) {
     manual = true
     selected = undefined
     cam.dirty = true
-    emit('manual')
   }
 }
 
@@ -90,13 +92,15 @@ function fly(city: City) {
 function reset() {
   manual = false
   selected = undefined
-  cam.frame(props.focus, cam.home, 1100)
+  cam.frame(props.current, cam.home, 1100)
 }
 function zoom(factor: number) {
   manualControl()
   cam.zoom(factor)
 }
 function release() {
+  // Move out of the drawer's framing as the headline and timeline return.
+  if (selected) cam.frame(selected, Math.max(cam.home * 1.65, cam.pose.scale), 480)
   selected = undefined
   cam.dirty = true
 }
@@ -125,7 +129,11 @@ function track() {
   cam.frame(target, cam.home * (props.turn % 2 ? 1.42 : 1.18), 7200)
 }
 
-watch([() => props.current, () => props.next, () => props.user], refresh)
+watch([() => props.current, () => props.next, () => props.preview], () => {
+  relayStart = performance.now()
+  refresh()
+})
+watch(() => props.user, refresh)
 watch([() => props.focus, () => props.turn, () => props.cruising, () => props.preview], () => {
   if (selected || (manual && !props.cruising && !props.preview)) return
   track()
@@ -135,7 +143,11 @@ let dispose: () => void
 onMounted(() => {
   const el = canvas.value!
   const motion = matchMedia('(prefers-reduced-motion: reduce)')
-  const preference = () => { cam.reduced = motion.matches; cam.dirty = true }
+  const preference = () => {
+    cam.reduced = motion.matches
+    if (cam.reduced) cam.stopDrift()
+    cam.dirty = true
+  }
   preference()
   motion.addEventListener('change', preference)
   const scene = createScene(el.getContext('2d')!, cam)
@@ -252,10 +264,10 @@ onBeforeUnmount(() => dispose?.())
       </g>
       <g stroke="#ffce80" stroke-width="1.4" stroke-dasharray="4 5" opacity=".9">
         <path :d="route"/>
-        <path v-if="copyOffset" :d="route" :transform="'translate(' + copyOffset + ' 0)'"/>
+        <path v-for="side in [-1, 1]" :key="side" :d="route" :transform="'translate(' + side * worldWidth + ' 0)'"/>
       </g>
     </svg>
-    <i ref="spark" class="spark"/>
+    <i v-show="!preview" ref="spark" class="spark"/>
     <i v-for="(p, kind) of pins" :key="kind" class="pin" :class="kind"
       :style="{ transform: 'translate3d(' + p.x + 'px,' + p.y + 'px,0)' }" />
   </section>

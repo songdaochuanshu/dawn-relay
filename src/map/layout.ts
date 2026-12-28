@@ -5,10 +5,6 @@ type Box = Point & { w: number; h: number }
 // Measure the final layout, ignoring entrance transforms on controls and sheets.
 // The canvas and its overlays share the full-viewport origin.
 function bounds(el: HTMLElement): Box {
-  if (el.classList.contains('notice')) {
-    const rect = el.getBoundingClientRect()
-    return { x: rect.x, y: rect.y, w: rect.width, h: rect.height }
-  }
   let x = 0
   let y = 0
   for (let node: HTMLElement | null = el; node; node = node.offsetParent as HTMLElement | null) {
@@ -32,7 +28,7 @@ export function detailCenter(width: number, height: number): Point {
   const dialog = document.querySelector('dialog[open]')
   if (!(dialog instanceof HTMLElement)) return { x: width / 2, y: height / 2 }
   // Use the space actually left by the drawer. Keyboard dismissal can resize it.
-  return dialog.offsetWidth < width * .8
-    ? { x: (width - dialog.offsetWidth) / 2, y: height / 2 }
-    : { x: width / 2, y: (height - dialog.offsetHeight) / 2 }
+  const { x, y, w, h } = bounds(dialog)
+  if (w < width * .8) return { x: x / 2, y: height / 2 }
+  return { x: width / 2, y: y > 0 ? y / 2 : (height + h) / 2 }
 }

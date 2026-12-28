@@ -60,6 +60,7 @@ export function localDay(city: City, date: string, schedule: SolarEvent[]) {
     .map(e => clock(e.time, city.zone)).join('、') || '—'
   return {
     rise: times(true), set: times(false),
+    daylight: duration / (end - start),
     duration: `${Math.floor(minutes / 60)} 小时 ${minutes % 60} 分`,
     polar: events.length ? '' : lit ? '极昼' : '极夜',
   }

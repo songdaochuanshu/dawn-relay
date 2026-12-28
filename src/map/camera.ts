@@ -48,7 +48,17 @@ export class Camera {
 
   stop() {
     this.flight = undefined
+    this.stopDrift()
+  }
+
+  stopDrift() {
     this.drift.x = this.drift.y = this.drift.zoom = 0
+  }
+
+  // Discard only the blocked component. A pan can continue along a pole.
+  private trimDrift(requested: Pose) {
+    if (requested.lat !== this.pose.lat) this.drift.y = 0
+    if (requested.scale <= this.min || requested.scale >= this.max) this.drift.zoom = 0
   }
 
   // The world coordinate under the finger follows the gesture centroid.
@@ -66,13 +76,17 @@ export class Camera {
   move(anchor: Point, dx: number, dy: number, factor: number, ms: number) {
     this.restore = undefined
     const start = this.pose
-    this.set(this.transform(anchor, dx, dy, factor))
+    const requested = this.transform(anchor, dx, dy, factor)
+    this.set(requested)
+    if (this.reduced) return
+    if (ms > 85) this.stopDrift()
     const v = this.drift
     const mix = (old: number, change: number) => .55 * old + .45 * change / Math.max(ms, 8)
     v.x = clamp(mix(v.x, dx), -2.5, 2.5)
     v.y = clamp(mix(v.y, dy), -2.5, 2.5)
     v.zoom = clamp(mix(v.zoom, Math.log(this.pose.scale / start.scale)), -.0016, .0016)
     v.anchor = { x: anchor.x + dx, y: anchor.y + dy }
+    this.trimDrift(requested)
   }
 
   zoom(factor: number, anchor = { x: this.width / 2, y: this.height / 2 }) {
@@ -109,6 +123,8 @@ export class Camera {
   }
 
   private fly(to: Pose, duration: number) {
+    const pending = this.flight?.to
+    if (duration && pending && pending.lat === to.lat && pending.lon === to.lon && pending.scale === to.scale) return
     this.stop()
     if (this.reduced || !duration) return this.set(to)
     const from = this.pose
@@ -125,7 +141,9 @@ export class Camera {
       this.set({
         lat: from.lat + (to.lat - from.lat) * u,
         lon: from.lon + wrap(to.lon - from.lon) * u,
-        scale: from.scale * (to.scale / from.scale) ** u * (1 - dip * Math.sin(Math.PI * u)),
+        // Interpolate reciprocal scale for anchored zoom so the pointer stays fixed.
+        scale: duration <= 320 ? 1 / ((1 - u) / from.scale + u / to.scale)
+          : from.scale * (to.scale / from.scale) ** u * (1 - dip * Math.sin(Math.PI * u)),
       })
       if (t === 1) this.flight = undefined
     } else if (!held && !this.reduced) {
@@ -135,7 +153,9 @@ export class Camera {
       if (Math.hypot(v.x, v.y, v.zoom * 300) < .015) return
       const dx = v.x * travel
       const dy = v.y * travel
-      this.set(this.transform(v.anchor, dx, dy, Math.exp(v.zoom * travel)))
+      const requested = this.transform(v.anchor, dx, dy, Math.exp(v.zoom * travel))
+      this.set(requested)
+      this.trimDrift(requested)
       v.anchor.x += dx
       v.anchor.y += dy
       v.x *= decay
