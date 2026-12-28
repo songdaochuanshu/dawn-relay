@@ -1,3 +1,5 @@
+<p align="center"><img src="public/icon-512.png" width="120" alt="logo" /></p>
+
 # Dawn Relay · 日出接力
 
 [中文](README_ZH.md)
