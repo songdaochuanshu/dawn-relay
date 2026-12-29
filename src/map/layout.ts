@@ -17,9 +17,18 @@ function bounds(el: HTMLElement): Box {
 export function obstacles() {
   const boxes: Box[] = []
   for (const el of document.querySelectorAll<HTMLElement>('[data-map-obstacle]')) {
-    if (!el.offsetWidth || el.closest('.fade-leave-active')) continue
+    if (!el.offsetWidth) continue
     const { x, y, w, h } = bounds(el)
-    boxes.push({ x: x - 7, y: y - 7, w: w + 14, h: h + 14 })
+    // Reserve the painted and resting bounds, including fractional pixels
+    // during zoom, button presses and drawer transitions.
+    const rect = el.getBoundingClientRect()
+    const left = Math.floor(Math.min(x, rect.left)) - 10
+    const top = Math.floor(Math.min(y, rect.top)) - 10
+    boxes.push({
+      x: left, y: top,
+      w: Math.ceil(Math.max(x + w, rect.right)) + 10 - left,
+      h: Math.ceil(Math.max(y + h, rect.bottom)) + 10 - top,
+    })
   }
   return boxes
 }

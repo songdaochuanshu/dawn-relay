@@ -153,7 +153,7 @@ onBeforeUnmount(() => {
       @select="openCity" @manual="manual" />
     <div class="shade" :class="{ subtle: collapsed || panel }"/>
     <Masthead v-show="!panel" :cruising="cruising" @search="openCity()" @share="share" @cruise="cruising = !cruising" />
-    <Transition name="fade">
+    <Transition name="fade" @after-leave="map?.refresh()">
       <RelayHeader v-if="!collapsed && !panel" :now="now" :current="stops.current" :next="stops.next"
         :preview="preview !== undefined" @select="openCity" />
     </Transition>

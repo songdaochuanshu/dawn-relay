@@ -1,3 +1,4 @@
+import { paintSky } from '../map/sky'
 import land from '../data/land.json'
 import { cities, type City } from '../data/cities'
 import { altitudeSin, horizon, rad, sunAt, type Sun } from './solar'
@@ -20,29 +21,7 @@ export function atmosphere(ctx: Context, w: number, h: number, sun: Sun) {
   const layer = document.createElement('canvas')
   layer.width = 540
   layer.height = 270
-  const buffer = layer.getContext('2d')!
-  const pixels = buffer.createImageData(layer.width, layer.height)
-  for (let y = 0; y < layer.height; y++) {
-    const lat = Math.PI * (0.5 - (y + 0.5) / layer.height)
-    for (let x = 0; x < layer.width; x++) {
-      const lon = Math.PI * (2 * (x + 0.5) / layer.width - 1)
-      const d = altitudeSin(lat, lon, sun) - horizon
-      // Broad violet twilight, with a narrower apricot band at first light.
-      const t = Math.min(1, Math.max(0, 0.5 + d * 2.5))
-      const daylight = t * t * (3 - 2 * t)
-      const sky = Math.exp(-Math.abs(d) * 6)
-      const glow = sky * sky
-      // Smooth dawn/dusk blend: a hard side flip seams vertically near the
-      // poles, where the glow term stays large across many longitudes.
-      const dawnMix = 0.5 * (1 - Math.sin(lon - sun.longitude))
-      const i = (y * layer.width + x) * 4
-      pixels.data[i] = 16 + daylight * 15 + sky * 40 + glow * dawnMix * 134
-      pixels.data[i + 1] = 14 + daylight * 37 + sky * 35 + glow * 42
-      pixels.data[i + 2] = 34 + daylight * 37 + sky * 92 - glow * dawnMix * 63
-      pixels.data[i + 3] = 255
-    }
-  }
-  buffer.putImageData(pixels, 0, 0)
+  paintSky(layer.getContext('2d')!, sun)
   ctx.drawImage(layer, 0, 0, w, h)
 }
 

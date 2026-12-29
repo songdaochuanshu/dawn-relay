@@ -12,6 +12,7 @@ export class Camera {
   pose: Pose = { lat: 0, lon: 0, scale: 1 }
   reduced = false
   dirty = true
+  flightProgress = 1
   wake: () => void = () => {}
   private restore?: Pose
   private flight?: { from: Pose; to: Pose; start: number; duration: number; lift: number }
@@ -50,6 +51,7 @@ export class Camera {
 
   stop() {
     this.flight = undefined
+    this.flightProgress = 1
     this.stopDrift()
   }
 
@@ -131,11 +133,14 @@ export class Camera {
     if (this.reduced || !duration) return this.set(to)
     const from = this.pose
     const distance = Math.hypot(wrap(to.lon - from.lon), to.lat - from.lat)
+    // Releasing the time rail often restores the exact same framing.
+    if (distance < 1e-8 && from.scale === to.scale) return
     // Measure travel in screen widths. Distant transfers pull back before landing,
     // while short pans, anchored zoom and the eight-second cruise keep their cadence.
     const travel = distance * Math.min(from.scale, to.scale) / this.width
     const lift = duration > 500 ? Math.min(1.4, travel * .8) : 0
     if (duration > 500 && duration < 2000) duration += Math.min(700, travel * 420)
+    this.flightProgress = 0
     this.flight = { from, to, start: performance.now(), duration, lift }
     this.wake()
   }
@@ -144,6 +149,7 @@ export class Camera {
     if (this.flight) {
       const { from, to, start, duration, lift } = this.flight
       const t = this.reduced ? 1 : clamp((now - start) / duration, 0, 1)
+      this.flightProgress = t
       const u = t * t * (3 - 2 * t)
       const pan = duration <= 500 ? u : u * u * (3 - 2 * u)
       // Interpolate in visible span, keeping the pullback inside the pole limits.
