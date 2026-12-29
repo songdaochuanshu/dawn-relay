@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import LandingMark from './LandingMark.vue'
 import SkyLines from './SkyLines.vue'
 import RelayArc from './RelayArc.vue'
 import CityLights from './CityLights.vue'
@@ -26,6 +27,7 @@ const lit = shallowRef<Record<string, Point>>({})
 const pins = shallowRef<Record<string, Point>>({})
 let previousDeclination = Infinity
 const curve = shallowRef<RelayCurve>()
+const landing = shallowRef<{ point: Point; progress: number }>()
 let selected: City | undefined
 let manual = false
 
@@ -46,6 +48,9 @@ function placeMarkers() {
   if (props.focus !== props.current && props.focus !== selected) points.focus = cam.project(props.focus)
   if (selected && selected !== props.user && selected !== props.current) points.selected = cam.project(selected)
   pins.value = points
+  landing.value = selected && !cam.reduced
+    ? { point: cam.project(selected), progress: cam.flightProgress }
+    : undefined
 
   curve.value = relayCurve(points.current, points.next, 360 * cam.pose.scale)
   lit.value = Object.fromEntries(props.sunrises.map(e => [e.city.name, cam.project(e.city)]))
@@ -105,7 +110,7 @@ function track() {
   selected = undefined
   manual = false
   if (!props.cruising) {
-    frameRelay(props.preview ? 0 : 950)
+    frameRelay(950)
     return
   }
   // Cruise along the actual dawn arc, even when only one city is nearby.
@@ -125,8 +130,14 @@ function track() {
 
 watch([() => props.current, () => props.next, () => props.user, () => props.focus,
   () => props.sunrises.map(e => e.city.name).join(',')], refresh)
-watch([() => props.focus, () => props.turn, () => props.cruising, () => props.preview], () => {
-  if (selected || (manual && !props.cruising && !props.preview)) return
+watch([() => props.preview, () => props.focus, () => props.turn, () => props.cruising], ([preview], [wasPreview]) => {
+  // Hold the viewport while time moves across it. Do not undo a manual
+  // zoom or follow every new relay pair during the same drag.
+  if (preview) {
+    if (!wasPreview && !selected) cam.stop()
+    return
+  }
+  if (selected || (manual && !props.cruising)) return
   track()
 })
 
@@ -162,7 +173,7 @@ onMounted(() => {
       frameRelay(420)
     } else if (!manual) {
       if (selected) fly(selected)
-      else track()
+      else if (!props.preview) track()
     }
     ready = true
   }
@@ -218,7 +229,6 @@ onMounted(() => {
   watch([() => props.time, () => props.preview], ([, preview], [, wasPreview]) => {
     if (!ready) return
     if (!preview && !wasPreview) return cam.wake()
-    if (preview && (manual || selected)) track()
     cam.dirty = true
     draw()
   }, { flush: 'post' })
@@ -241,6 +251,7 @@ onBeforeUnmount(() => dispose?.())
     <canvas ref="canvas" aria-label="拖动平移，双击放大或还原，双指捏合缩放，点击城市查看日照" />
     <SkyLines :dawn="dawn" :dusk="dusk" :projection="transform" :preview="preview" />
     <RelayArc v-if="curve" :key="current.name + '/' + next.name" :curve="curve" :preview="preview" />
+    <LandingMark v-if="landing" v-bind="landing" />
     <CityLights :pins="pins" :sunrises="lit" :preview="preview" />
   </section>
 </template>

@@ -36,6 +36,9 @@ i { position: absolute; border-radius: 50% }
   content: ''; position: absolute; inset: 12%; border-radius: 50%; border: 1px solid var(--gold);
   opacity: .4;
 }
+/* A minute can pass in a single scrub frame. Keep the event legible
+   without a full-strength flash on each crossing. */
+.preview > .sunrise { opacity: .32 }
 :not(.preview) > .sunrise::after { animation: first-light 3.2s ease-out infinite }
 @keyframes first-light {
   from { transform: scale(.28); opacity: 1 }

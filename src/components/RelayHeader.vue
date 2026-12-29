@@ -53,7 +53,7 @@ const riseDate = computed(() => {
         </span>
         <b :key="next.city.name">{{ next.city.name }}</b>
       </span>
-      <RelayCountdown :remaining="next.time - now" :preview="preview" />
+      <RelayCountdown :remaining="next.time - now" />
     </button>
   </section>
 </template>
@@ -116,6 +116,10 @@ b { font-size: clamp(17px, 5.4vw, 25px) }
   .headline { gap: 4px }
   .next { padding: 7px 0 }
   .local { margin: 0 }
+}
+@media (max-width: 779px) and (min-height: 501px) and (max-height: 680px) and (max-aspect-ratio: 13/10) {
+  .story .headline { max-width: calc(100% - 46px) }
+  strong { font-size: min(19vw, 9.5dvh, calc((100vw - 2 * var(--side) - 46px) / var(--letters))) }
 }
 @media (max-height: 500px), (max-width: 620px) and (min-aspect-ratio: 13/10) {
   .story { top: max(54px, calc(env(safe-area-inset-top) + 44px)); gap: 6px }
